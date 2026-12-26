@@ -1,0 +1,232 @@
+\documentclass[UTF8,scheme=plain,fontset=fandol,zihao=-4]{ctexart}
+\usepackage[a5paper,top=13mm,bottom=15mm,left=14mm,right=14mm,headheight=13pt]{geometry}
+\usepackage{graphicx,xcolor,booktabs,array,amsmath,amssymb,fancyhdr,hyperref}
+\definecolor{pine}{HTML}{193C32}
+\definecolor{ink}{HTML}{202D28}
+\definecolor{quiet}{HTML}{51635A}
+\definecolor{rust}{HTML}{8A4824}
+\definecolor{cream}{HTML}{F7EFE1}
+\definecolor{mint}{HTML}{E9F1EA}
+\hypersetup{colorlinks=true,linkcolor=pine,urlcolor=pine,pdftitle={小棋盘，长解法},pdfsubject={Bobby’s Carrot 步数构造}}
+\graphicspath{{figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{.62em}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.32}
+\linespread{1.10}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[L]{\footnotesize\color{quiet}BOBBY’S CARROT\quad/\quad 步数构造}
+\fancyfoot[R]{\footnotesize\color{pine}\thepage\ /\ 8}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\kicker}[1]{{\small\bfseries\color{rust}#1\par}\vspace{1.6mm}}
+\newcommand{\leaf}[2]{\kicker{#1}{\LARGE\bfseries\color{pine}#2\par}\vspace{2.2mm}}
+\newcommand{\captext}[1]{{\footnotesize\color{quiet}#1\par}}
+\newcommand{\note}[1]{\par\noindent\colorbox{mint}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\small\color{pine}#1}}\par}
+\newcommand{\sprite}[1]{\raisebox{-2mm}{\includegraphics[height=7mm]{#1}}}
+\newcommand{\tail}{\texttt{[控制区]}}
+\newcommand{\seq}[1]{\boxed{\vphantom{1}#1}}
+\AtBeginDocument{\color{ink}}
+\begin{document}
+
+\kicker{构造小册子\quad 01 / 08}
+{\fontsize{30pt}{37pt}\selectfont\bfseries\color{pine}小棋盘，\\长解法\par}
+\vspace{2mm}
+{\large Bobby’s Carrot 的步数构造\par}
+\vspace{4mm}
+\begin{minipage}[c]{.51\textwidth}
+  \includegraphics[width=\linewidth]{pair}
+\end{minipage}\hfill
+\begin{minipage}[c]{.43\textwidth}
+  {\small\color{rust}\bfseries 两个元素的实图}\par
+  {\LARGE\bfseries\color{pine}36 步}\par
+  {\small 这是完整布局，由原像素地块重新拼出。编号表示兔子的行动顺序。}\par
+  \vspace{2mm}
+  {\small 放大同一构造后，十五个元素的版本是 \(25\times91\) 格，最短超过 150 万亿次方向输入。}
+\end{minipage}
+\vfill
+\note{两条思路：用不同周期让终点迟迟不同步；再用一个不能跳过的排列循环，把最短步数推到阶乘级。}
+\newpage
+
+\leaf{01 / 规则与口径}{到底算哪一步？}
+\textbf{一步是一条方向输入。} 例如按一次右键，所有兔子按固定优先级依次结算。某只兔子踩上传送带后，先把传送带上的移动走完，才轮到下一只。因此，走了很多格不一定按了很多次。
+
+\begin{center}
+\begin{tabular}{@{}cccc@{}}
+\sprite{bobby}&\sprite{carry}&\sprite{goal}&\sprite{spike}\\
+兔子&传送带&出口&致死地刺
+\end{tabular}
+\end{center}
+\vspace{1mm}
+\begin{center}
+\includegraphics[width=.35\linewidth]{move-a}\quad
+\raisebox{10mm}{\(\xrightarrow{\text{向右一次}}\)}\quad
+\includegraphics[width=.35\linewidth]{move-b}
+\end{center}
+\captext{这个示意中，一次向右输入经过两格传送带，最后停在出口左边。}
+
+\vspace{2mm}
+\textbf{通关条件。} 同一状态必须覆盖所有出口。构造里，有些出口只能由对应的兔子抵达；那只兔子一旦死亡，这局就无法通关。
+
+\textbf{比较口径。} 棋盘大小按整个矩形的宽乘高，墙格也算。最短步数指从初态到首次通关的最少方向输入次数，不计动画帧，也不把一段连续按键算成一次。
+\vfill
+\note{证明「至少要按这么多次」不能只给一份很长的录像，还得排除更短的走法。}
+\newpage
+
+\leaf{02 / 一个可手算的关卡}{让几个周期同时到站}
+\begin{minipage}[t]{.42\linewidth}
+\vspace{0pt}\includegraphics[height=82mm]{period}\par
+\captext{实际的 \(9\times21\) 周期轮关卡。四间房彼此隔开，分别有 2、3、5、7 个停点。}
+\end{minipage}\hfill
+\begin{minipage}[t]{.52\linewidth}
+\vspace{0pt}
+每只兔子在自己的闭合路线里循环。向右或向下，所有兔子各进一站；向左或向上，结算后各回原位。
+
+长为 \(p\) 的路线，从第 \(0\) 站出发，第 \(p-1\) 站才是出口。若有效输入有 \(t\) 次，通关就要求
+\[
+t\equiv -1\pmod p
+\]
+对\textbf{每一条}路线同时成立。
+\end{minipage}
+\vspace{2mm}
+
+第一次同时到站发生在
+\[
+t=\operatorname{lcm}(2,3,5,7)-1=209.
+\]
+按右键 209 次能做到；其它按法既不会让一次输入前进两站，也不会改变相位关系，所以不能更短。
+
+\vfill
+\note{这个关卡长在等待同步，不长在解谜决策。下面的阶乘关卡要多解决一个问题：如何有序地跑完所有排列。}
+\newpage
+
+\leaf{03 / 阶乘构造}{数据带走遍全部排列}
+令 \(n\) 只数据兔各有一个不同的值。它们占据槽位，顺序就是当前排列；另有一只\textbf{哨兵兔}标记从哪里开始读。控制区每轮选一个前缀，把此前缀最后一项搬到首位，其余项顺延。
+
+\textbf{选多长？} 先找最长的严格下降前缀，设长度为 \(m\)，下标从 1 开始。
+\[
+\ell=
+\begin{cases}
+n, &m\ge n-1,\\
+m+1, &m<n-1\text{ 且 }a_{m+2}>a_m,\\
+m+2, &\text{其余情况。}
+\end{cases}
+\]
+\textbf{例：} \(132\) 的下降前缀只有 \(1\)，第三项 \(2>1\)，所以只轮转前两项，得到 \(312\)。
+
+\begin{center}
+\(\seq{321}\to\seq{132}\to\seq{312}\to\seq{231}\)\\[3pt]
+\(\seq{231}\to\seq{123}\to\seq{213}\to\seq{321}\)
+\end{center}
+\captext{三个元素时，从 321 出发，先经过另外五个排列，再第一次回到 321。}
+
+\vspace{2mm}
+这不是随便挑的轮转规则。按参考文献采用的前缀轮转方向，本构造走的是该文献 §5.3 中所列循环的逆向。可核对：对新排列从第二项起找下降段，再按文献规则把所选前缀左移，恰好还原本轮之前的排列。倒着走也仍是一个遍历全部 \(n!\) 个排列的循环。见第 8 页参考文献。
+
+\vfill
+\note{一次排列轮转通常需要多条方向输入。因此 \(n!\) 是必须完成的轮数，不是表里的精确步数。}
+\newpage
+
+\leaf{04 / 地图怎样实现}{比较、换位、封死捷径}
+\begin{center}
+\includegraphics[height=33mm]{tape}
+\end{center}
+\captext{三元素的数据带局部。数据兔沿传送带循环移槽，专门的线路交换相邻槽；反复相邻交换，实现上一页的前缀轮转。}
+\vspace{2mm}
+
+\begin{minipage}[t]{.30\linewidth}
+\vspace{0pt}\includegraphics[height=30mm]{compare}\par
+\textbf{\small 数值守卫}
+\end{minipage}\hfill
+\begin{minipage}[t]{.33\linewidth}
+\vspace{0pt}\includegraphics[height=30mm]{sentinel}\par
+\textbf{\small 哨兵守卫}
+\end{minipage}\hfill
+\begin{minipage}[t]{.23\linewidth}
+\vspace{0pt}\includegraphics[height=30mm]{check}\par
+\textbf{\small 检查兔}
+\end{minipage}
+
+\vspace{2mm}
+\textbf{比较不靠玩家猜。} 兔子按优先级先后触发互补红钮，最后触发者决定通道朝向。数值比较由这种先后顺序读出，哨兵检查则与固定优先级比较。选错分支会失去必需的守卫。
+
+\textbf{输入不能任意拼。} 主控制兔只能沿着指定方向词走到下一停点；地刺拦掉多数错误方向，检查兔弥补剩下的漏洞。两种检查相位会跟随合法方向词改变。
+
+\vfill
+\captext{插图为当前实现的四个部件，采用模块局部方向。完整地图旋转后，箭头朝向可能与这里不同。}
+\newpage
+
+\leaf{05 / 从长解到最短下界}{为什么不能提前结束？}
+
+\textbf{1.\ 不死，才能继续。} 每个必需出口和它的兔子在同一间隔离房。若某条输入让必需兔死亡，就不能用别的兔子补位。遇到循环传送带而回滚只会回到同一状态，不会省掉任何必须的步骤。
+
+\textbf{2.\ 比较分支只有正确的一条能活下来。} 错误的比较结果会把守卫引到地刺。在没有额外回滚的成功路线中，控制停点和下一条合法方向词因此由当前数据确定，不能靠故意答错来跳过轮转。
+
+\textbf{3.\ 首次回到起点，才可集齐出口。} 初态是降序排列，但控制兔不在出口。必须先完成第一轮更新；只有再次扫完整段降序并看到哨兵，才会进入结束分支。排列循环在这之前不会重复，所以通关至少经过 \(n!\) 轮。
+
+\vspace{2mm}
+\begin{center}
+\small
+\fcolorbox{pine}{mint}{起点}\ \(\longrightarrow\)\ 
+\fcolorbox{pine}{mint}{依次轮转}\ \(\longrightarrow\)\
+\fcolorbox{pine}{mint}{首次返回}\ \(\longrightarrow\)\
+\fcolorbox{pine}{mint}{覆盖出口}
+\end{center}
+
+\vspace{2mm}
+最短方向输入实际是 \(\Theta(n!)\)。原因是每轮的扫描和搬运费用为 \(O(m+1)\)，而下降前缀至少有 \(j\) 项的排列恰有 \(n!/j!\) 个；对 \(j\) 求和仍是 \(O(n!)\)。完整棋盘只用 \(N=\Theta(n)\) 格，所以也可以写成 \(N^{\Theta(N)}\)。
+
+\vfill
+\note{有下界，就要说明别的路为何失败；有上界，就要说明合法路线确实能走完。两件事缺一不可。}
+\newpage
+
+\leaf{06 / 把同一个构造压小}{面积不变，能装更多元素}
+\begin{minipage}[t]{.68\linewidth}
+\vspace{0pt}
+紧凑版没有减少同一 \(n\) 的必走步数。它把守卫挪到数据带旁边，再调整带端附近的控制线路。数据带加长时，旁边的房间不用跟着整体往外挪。
+
+\smallskip
+{\small\begin{tabular}{@{}rrr@{}}
+\toprule
+\(n\)&宽$\times$高&最短输入\\
+\midrule
+2&\(21\times24\)&36\\
+3&\(24\times82\)&578\\
+6&\(25\times81\)&82\,874\\
+10&\(25\times81\)&418\,584\,186\\
+14&\(25\times89\)&约 10.06 万亿\\
+15&\(25\times91\)&约 150.84 万亿\\
+\bottomrule
+\end{tabular}}\par
+\vspace{4mm}
+在同样的 \textbf{2\,288 格}预算下，最初通用版最大能放 \(n=6\)，整合前一版能放 \(n=14\)，当前能放 \(n=15\)，占 \(2\,275\) 格。
+\end{minipage}\hfill
+\begin{minipage}[t]{.26\linewidth}
+\vspace{0pt}\includegraphics[width=\linewidth]{n15}\par
+\captext{十五元素实图。地块保留像素材质，背景墙压暗以突出线路。}
+\end{minipage}
+
+\vfill
+\captext{这里比较的是几版已实现的构造，不是说 2\,288 格的任意合法棋盘都不可能超过该记录。}
+\newpage
+
+\leaf{07 / 怎么自己查}{读图、复验、再改一版}
+
+\textbf{先从两三个元素开始。} 在项目的「步数研究」打开 \texttt{index.html}。选 \(n=2\) 或 \(3\)，先按建议方向走一步，再按「到下一次判断」或「到下一排列」。观察同一个控制停点怎样被反复使用，而槽中的排列不断改变。
+
+\textbf{要验证大数，不必跑完大图。} 精确计数按下降前缀长度 \(m\) 分类：前缀至少长 \(m\) 的排列有 \(n!/m!\) 个；恰长 \(m<n\) 的有差值 \(n!/m!-n!/(m+1)!\) 个。再细分两种跨位比较结果，并乘上编译后各段的方向词长度，加起止成本即可。十五元素的精确值为
+\[
+\boxed{150\,841\,094\,979\,566}.
+\]
+
+\textbf{核验范围。} 小参数 \(n=2\) 至 \(6\) 做了完整路线与错误分支复放；大参数的值来自计数公式和全族构造，不是实际播放了这段超长路线。网页可导出棋盘，研究目录中还保留了布局和核验程序。
+
+\note{试一试：把周期轮的 7 站房换成 6 站房，最短是多少？6 和已有周期重合，最小公倍数变成 30，所以只需 29 步。加一间房，不一定能把周期乘上房间长度。}
+
+\vspace{2mm}
+{\bfseries\color{pine}参考与素材}\par
+{\small A. Holroyd, F. Ruskey, A. Williams,
+\href{https://doi.org/10.1007/s00453-011-9544-z}{\emph{Shorthand Universal Cycles for Permutations}},
+§5.3，排列循环。游戏像素采用本项目已有兔子及地块图，由
+\href{https://github.com/4454aa/BobbyCarrot1_html_version}{BobbyCarrot1 HTML 复刻项目}一系素材拼绘；非官方扩展，原素材权利归相应权利人。示意、构造与版式另行制作。}
+\end{document}

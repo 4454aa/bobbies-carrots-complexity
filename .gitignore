@@ -1,0 +1,24 @@
+.lake/
+*.olean
+*.ilean
+*.trace
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+Thumbs.db
+
+lean_recovery/
+.verify-*/
+
+# Local archives and temporary build outputs
+*.zip
+*.7z
+*.rar
+*.tmp
+*.bak

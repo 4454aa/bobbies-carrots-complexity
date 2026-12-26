@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bobbies Carrots · 步数阶次研究</title>
+<style>
+:root{color-scheme:light;--ink:#172a24;--muted:#475d53;--paper:#f5f6ef;--card:#fffef9;--line:#d6dfd3;--forest:#164d3b;--leaf:#e5f0e5;font:15px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper)}main{max-width:1120px;margin:auto;padding:36px 24px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.04em;line-height:1.12}h2{font-size:17px}.brand,.sub,.detail{color:var(--muted)}
+.brand{font-weight:700;margin-bottom:8px}.sub{margin-top:11px;max-width:68ch}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:24px 0 14px}
+.stats>div,.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.stats>div{padding:12px 15px}.stats dt{color:var(--muted);font-size:13px}.stats dd{margin:2px 0 0;font-size:20px;font-weight:740;font-variant-numeric:tabular-nums}
+.launch{padding:12px 15px;margin-top:20px;background:var(--card);border:1px solid var(--line);border-radius:8px}.launch[role=alert]{color:#9a3230}
+.card{padding:15px;margin-top:12px}.tools,.moves,.layout-title,.progress{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tools label{display:inline-flex;align-items:center;gap:6px}.moves{margin-top:10px}.progress{justify-content:space-between;align-items:baseline}
+button,select{font:inherit;color:var(--ink);background:#fff;border:1px solid #b3c4b7;border-radius:7px;padding:6px 10px;min-height:38px}
+button{cursor:pointer}button:disabled{opacity:.49;cursor:default}.primary{color:#fff;background:var(--forest);border-color:var(--forest)}
+button:not(:disabled):hover,select:hover{border-color:var(--forest)}button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid #246749;outline-offset:2px}
+.moves button{min-width:38px;font-weight:700}#hint{margin-left:4px;color:var(--muted)}#status[data-state="lost"]{color:#9a3230}#status[data-state="won"]{color:var(--forest)}#position{margin-top:4px}.permutation{font-variant-numeric:tabular-nums;color:var(--forest);font-weight:750}
+.layout-title{justify-content:space-between;margin-bottom:8px}.detail,.caption,figcaption{font-size:13px}.caption{margin-top:8px;color:var(--muted)}
+canvas{display:block;max-width:100%;height:auto;image-rendering:pixelated}
+.inspect-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:16px;margin-top:10px}.detail-panel{display:grid;gap:14px}.guards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.board-viewport{border-radius:5px;background:#18261d;overflow:hidden}
+.overview canvas{width:min(100%,490px);margin:auto;border:0}.board-viewport.zoom{max-height:70vh;overflow:auto}
+.board-viewport.zoom canvas{width:auto;max-width:none;margin:0}.guards canvas{width:auto}
+#data{width:auto;max-height:440px;object-fit:contain}.tape-preview{margin-top:10px}
+h3{margin:0;font-size:14px}.tape-track{min-height:30px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:5px 0;color:var(--muted)}
+.tape-track span{display:inline-grid;place-items:center;min-width:28px;height:30px;border:1px solid var(--line);border-radius:5px;color:var(--ink);font-weight:700}
+.tape-track .sentinel{background:#e1eedf}.tape-track .read-slot{outline:2px solid #b56728;outline-offset:-2px}
+.guard{padding:4px;border:1px solid transparent;border-radius:7px}.guard.inspected{border-color:#b56728;background:#fff1dc}#overview>.layout-title{margin-top:10px}figure{margin:0;min-width:0}figure canvas{width:100%;border:1px solid #31483d;border-radius:5px}figcaption{margin-top:4px;color:var(--muted)}
+details{margin-top:16px;color:var(--muted)}summary{cursor:pointer;font-weight:700;color:var(--forest)}details p{margin-top:6px}a{color:var(--forest)}
+@media(max-width:620px){main{padding:24px 14px}.inspect-grid{grid-template-columns:minmax(0,1fr)}.stats{gap:6px}.stats>div{padding:8px}.stats dd{font-size:17px}.stats dt{font-size:12px}.card{padding:11px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p class="brand">Bobbies Carrots 研究</p>
+  <h1>阶乘步数构造</h1>
+  <p class="sub">同一方向操纵全部兔子。主控制兔沿传送带运行，两状态检查兔拦截多余输入，两只守卫验证排序和哨兵分支。每个值只占一个槽，数据带依次枚举 n! 个排列。</p>
+</header>
+<p class="launch" id="launch" role="status">正在加载研究棋盘… 若一直停在这里，请在允许 JavaScript 的浏览器中打开此 HTML 文件。</p>
+<div id="demo" hidden>
+<dl class="stats">
+  <div><dt>完整地图</dt><dd id="area"></dd></div>
+  <div><dt>控制停点</dt><dd id="controlStops"></dd></div>
+  <div><dt>已核验最短指令</dt><dd id="bound"></dd></div>
+</dl>
+<section class="card" aria-label="运行控制">
+  <div class="tools">
+    <label>元素 n <select id="n"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <button id="auto" class="primary">演示</button>
+    <label>速度 <select id="speed"><option value="25">慢速</option><option value="250" selected>快速</option><option value="2000">快进</option></select></label>
+    <button id="pause">暂停</button>
+    <button id="nextDecision">到下一次判断</button>
+    <button id="nextPermutation">到下一排列</button>
+    <button id="reset">重置</button>
+    <button id="export">导出地图 JSON</button>
+  </div>
+  <div class="moves" aria-label="方向指令">
+    <button data-dir="U" aria-label="上">↑</button><button data-dir="L" aria-label="左">←</button>
+    <button data-dir="D" aria-label="下">↓</button><button data-dir="R" aria-label="右">→</button>
+    <button id="step">建议方向走一步</button><span id="hint"></span>
+  </div>
+</section>
+<section class="card" aria-label="运行状态">
+  <div class="progress"><strong id="status" role="status"></strong><span class="permutation" id="permutation"></span></div>
+  <p class="detail" id="position"></p>
+</section>
+<details class="card" id="overview" open>
+  <summary>完整棋盘</summary>
+  <div class="layout-title"><span class="detail" id="cellCount"></span><button id="zoom" aria-pressed="false">放大地图</button></div>
+  <figure class="overview"><div class="board-viewport" id="boardViewport" tabindex="0"><canvas id="board" aria-label="完整棋盘"></canvas></div></figure>
+</details>
+<details class="card" id="localView">
+  <summary>局部观察</summary>
+  <div class="layout-title"><h2 id="operation">控制区</h2></div>
+  <p id="operationDetail" class="detail"></p>
+  <div class="inspect-grid">
+    <figure><canvas id="focusBoard" aria-label="跟随控制兔的局部棋盘"></canvas><figcaption>黄框跟随控制兔。</figcaption></figure>
+    <div class="detail-panel">
+      <div><h3>槽位</h3><div id="tapeTrack" class="tape-track" aria-label="数据带槽位，从零号槽开始"></div><p class="detail">橙框标出本次读取的槽位。</p></div>
+      <div class="guards">
+        <figure class="guard" id="nearGuardView"><canvas id="nearGuard" aria-label="数值比较守卫"></canvas><figcaption>数值守卫</figcaption></figure>
+        <figure class="guard" id="sentinelGuardView"><canvas id="sentinelGuard" aria-label="哨兵比较守卫"></canvas><figcaption>哨兵守卫</figcaption></figure>
+        <figure class="guard"><canvas id="checker" aria-label="两状态检查区"></canvas><figcaption id="checkerState">两状态检查区</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <details><summary>查看数据带原版画面</summary>
+    <figure class="tape-preview"><canvas id="data" aria-label="放大的数据带"></canvas></figure>
+  </details>
+</details>
+<details>
+  <summary>为什么需要阶乘步数？</summary>
+  <p>比较错误的分支会失去必需的兔子。通关路线须沿 Cool-lex 的反向循环访问全部 n! 个排列。对总面积 N，构造族的最短步数为 N<sup>Θ(N)</sup>。完整证明和复现命令见 <a href="README.md">研究说明</a>。</p>
+</details>
+</div>
+</main>
+<script>
+function launchFailure(detail) {
+  var message=document.getElementById('launch');
+  if (message.hidden) return;
+  message.setAttribute('role','alert');
+  message.textContent='研究棋盘加载失败。'+(detail?' '+detail:'');
+}
+window.addEventListener('error',function(event){
+  if(event.message)launchFailure(event.message);
+});
+</script>
+<script>const bundle = {"general":{"map":["22#4>v>>>v15#5>v#>v4>v#>>v>v#X>v#>>>v##>>v","22#^###v^XX X14#^X##v X^v^X#v X^X ^vX ^vX Xv XX Xv","18#>>>v^v<<v^ Xv10#>>>v#^ X#vX>^v^ XvX#^XX#>>^#>>^#vX>>^#v","18#^X#v^ X^>>^#>v#4>v>vX XX X#^##>>^#>>^#>>v^ X9#>>^v<<<","18#^ Xv#X>^^<<<X v^X#X ^>>^##v##^v<<#v<<#v<<X>v^###v<<<#v<<X#>v##","18#>^#>>>^4#^#Xv^ X#X5#v<##^ X^X v^X X^ Xv^##X X#^X X^ XX v#","18#^v<<X#v<<<#^v<<#^8#v4#X>^#Xv^<<##^<<^<#v<##^<<##^<<Xv#","18#^ X^ Xv#X^#^v#X#^<<6#v###>>^#v<<##>>>v##X^#>v9#^<<#","19#X##^<<X ^#^vX v#X^6#v###^X##v#X>v^X#v#X ^#X >>v#X##>>>v##","26#^<#^>>^vX ^6#v###^ X#vX ^v^ Xv##^###X##vX vX XX X#",">vv<<#v<<X#v<<<v4<>>v#>>v^<^v<<<#^>>v#>>v>>v>v^<<>>^#>>^#>>v^<5#>>^>>^##>v#","^vv#^X v^ Xv#X^v>>v^^X X^v X^^v>>>v^^X X^v XX ^v#X^10#>v^10#v<<X v","^vv#^<Xv#^<<X ^v^X ^^#>>^vX>^^v^XX ^^#>>^vX##v#vX ^10#X ^9#X X^<<v","^v<##^<<5#^<<^#>>^4#>>^#^v^ X>>^4#v##v<#>>^11#v<10#v<#v<<<","^v4>v##X##>>v#^4<X##v<<<#^>>^4#v<<<v##v#>>v##4>v5#>v###X>>v#X#>v#v#X#","^v^X#v XX vX Xv5#^ X#v#X^#^6#o<#X^v#X X^v X#^X#v X4#X X#X ^#vX vv XvX v","^v^ XvX>>^>>^#v6#^<<<X ^#^8#X ^v##>>^vX>v^ XvX6#v###^##>>^vvX#>>^v","^>>^#>>^4#v<<11#^##^9#^<<5#>>^>>^#v6#v<###^##v<<<v##v<<<","^#X#v<#v<<<#>v##X>v>>>v#>v^<#^18<v<v<<<>v5#>v#>v^<<v#X#v##>>v#","^v Xv^X vX Xv XX ^v^XX X^>v^18#X^v^ X#^X>v4#v@X^v#X^vX vv###X>v","^v^<<^<Xv#^<<X#>^#v^ X>>^X ^17#X ^v#X##^ Xv4#vX>^vX ^>>^vv##v Xv","^>v###^<<6#^##>>^5#X19#^<<5#^<<4#>>^#>>^#v<<<v##v^<<","^X X>>v#>>v4>^58<##>v##","^#>>^X X^X ^64#v X#","^5#>>^#X65#vX##","^76<###"],"names":["carryReturn:0","carryReturn:7","carryReturn:8","carryReturn:1","carryReturn:6","carryReturn:9","carryTestR:2","carryReturn:2","carryReturn:5","carryReturn:10","carryTestR:1","carryReturn:3","carryReturn:4","carryTestR:0","return:0","carryTestD:5","carryTestD:4","carryTest","return:1","carryTestD:6","carryTestD:3","carryTestD:0","return:5","return:2","carryTestD:2","carryTestD:1","return:4","return:3","scanReturn:0","scanReturn:1","scanReturn:2","scanReturn:3","scanReturn:4","scanNextR:1","scanNextR:0","scanNext","scanNextR:2","scanNextD:0","end","scanNextR:3","scanNextD:1","scanNextD:2","scanNextR:4","scanCmp","scanCmpD:0","scanCmpR:3","scanCmpR:2","scanCmpR:1","scanCmpR:0","scanCmpD:1","scanCmpD:6","scanCmpR:4","scanCmpR:9","scanCmpR:10","scanCmpD:2","scanCmpD:5","scanCmpR:5","scanCmpR:8","scanCmpR:11","scanCmpD:3","scanCmpD:4","scanCmpR:6","scanCmpR:7","chooseEndR:2","chooseEndR:1","chooseEndR:0","chooseEnd","chooseEndD:0","init:0","chooseEndR:3","chooseEndR:10","chooseEndR:11","init:2","init:1","chooseEndR:4","chooseEndR:9","chooseEndR:12","init:3","init:4","chooseEndR:5","chooseEndR:8","chooseEndR:13","chooseCmpD:0","chooseCmpD:1","chooseEndR:6","chooseEndR:7","chooseEndR:14","chooseCmp","chooseCmpR:0","chooseCmpR:1","chooseCmpR:2"],"positions":[[3,16],[2,19],[2,22],[6,15],[7,19],[6,23],[6,11],[9,15],[10,19],[10,23],[9,11],[12,15],[13,19],[13,12],[16,19],[19,4],[19,7],[18,12],[20,20],[23,3],[22,7],[22,11],[21,15],[22,19],[26,8],[26,11],[26,16],[26,20],[28,2],[30,1],[31,4],[32,8],[32,13],[34,5],[35,9],[34,12],[37,4],[38,11],[36,15],[41,3],[42,11],[39,16],[44,3],[45,11],[44,15],[47,2],[48,5],[48,9],[49,12],[48,15],[46,20],[51,1],[52,5],[53,9],[52,16],[50,19],[56,2],[56,5],[57,9],[55,15],[54,20],[59,1],[59,5],[63,1],[62,3],[62,8],[62,12],[62,15],[62,19],[67,1],[66,5],[66,8],[66,15],[67,20],[71,1],[71,5],[71,9],[71,15],[71,19],[74,1],[74,5],[74,9],[74,12],[74,15],[77,1],[77,5],[77,9],[78,11],[78,15],[77,20],[77,23]],"inputs":["L","L","D","L","R","D","R","R","U","R","L","U","L","R","R","L","L","RD","L","L","L","D","L","D","R","L","R","R","L","D","R","R","L","L","R","RD","R","D","","U","L","R","D","DR","D","L","L","L","R","L","R","L","R","R","L","L","L","D","L","L","L","L","L","R","L","R","DR","D","L","R","D","R","R","R","U","D","R","R","R","L","L","U","D","L","U","R","D","DR","R","L","L"],"checkpoint":16,"checkpointNext":15},"pair":{"map":["##5>v#>v#X>v#>>>v##>>v","##^X##v X^vX ^vX Xv XX Xv","##^ X#vX>^>>^#>>^#vX>>^#v","###^<<>>^9#>>^#v<<","4#X^#v<<#v<<#v<<X#v<>v#","###X ^v X^X X^X X^ Xv^X v","#v<<^#vXX^<<#^<<##^<<^<Xv","v@X>^#vX v#>>>v#>v4#^<<","vX>^^#>>^vX XX X^v7#",">>^#^4#>>^##>>^v7#","4#^>o10#v7#","4#^^11#>v6#","4#^^<<v<v<<<#v<<>v5#","4#^#X^v^ X#^X X^X v4#","4#^X ^v#X##^<<#^<<v4#","4#^#^<<8#v<<<4#","4#^13<7#"],"names":["init:0","pairCycle:1","pairCycle:0","pairCycle:2","pairCycle:11","pairCycle:12","end","scanCmpD:2","pairCycle:3","pairCycle:10","pairCycle:13","scanCmpD:1","pairCycle:4","pairCycle:9","pairCycle:14","scanCmpD:0","pairCycle:5","pairCycle:8","scanCmp","pairCycle:6","pairCycle:7"],"positions":[[1,7],[3,2],[4,5],[7,1],[7,5],[8,7],[6,10],[6,14],[12,1],[11,5],[11,8],[10,13],[16,1],[15,5],[14,8],[15,13],[19,1],[18,5],[19,13],[22,1],[23,5]],"inputs":["L","L","R","L","L","R","","R","R","D","U","L","U","D","D","D","L","L","RD","U","R"],"checkpoint":9,"checkpointNext":4},"audit":[{"n":2,"width":26,"height":26,"shortest":36,"checkpoints":2,"comparisons":2,"longestWrong":2,"fatal":112,"rollbacks":0},{"n":3,"width":26,"height":88,"shortest":578,"checkpoints":6,"comparisons":42,"longestWrong":2,"fatal":1818,"rollbacks":0},{"n":4,"width":26,"height":88,"shortest":2634,"checkpoints":24,"comparisons":188,"longestWrong":2,"fatal":8278,"rollbacks":0},{"n":5,"width":26,"height":88,"shortest":13686,"checkpoints":120,"comparisons":970,"longestWrong":2,"fatal":42998,"rollbacks":0},{"n":6,"width":26,"height":88,"shortest":82874,"checkpoints":720,"comparisons":5862,"longestWrong":2,"fatal":260346,"rollbacks":0},{"n":7,"width":26,"height":90,"shortest":581166,"checkpoints":5040,"comparisons":41090,"longestWrong":2,"fatal":1825678,"rollbacks":0}]};
+const base = (()=>{const module={exports:{}};const ROT='RR', LEFT='LL', SWAP='RULURLDD', CMP='UD', SENTINEL_CMP='LDRRL', H='DDLR', V='RRLL', SENTINEL_V='RRLRLL';
+const checkerMap=['##X#','v<@v','v>^v','v^o<','v#X^','>>>^'];
+const checkerStates={up:[2,3],down:[2,1]};
+const checkerMoves={up:{U:'down',D:null,L:'down',R:'up'},
+  down:{U:null,D:'down',L:'up',R:'up'}};
+const redTile=(width)=>2*width+2;
+
+function rooms(slots,bit=0) {
+  const width=2*slots+3;
+  const last=2*slots;
+  const rows=Array.from({length:10},()=>Array(width).fill('#'));
+  const put=(x,y,c)=>{rows[y][x]=c;};
+
+  // Odd cells are spacers. Each end wraps via a different one-way belt.
+  for(let x=1;x<=last+1;x++)put(x,3,x%2?' ':'@');
+  for(let x=0;x<last;x++)put(x,0,'>');
+  for(let y=0;y<3;y++)put(last,y,'v');
+  for(let y=1;y<=3;y++)put(0,y,'^');
+  for(let y=3;y<6;y++)put(last+2,y,'v');
+  for(let y=2;y<6;y++)if(y!==3)put(last+1,y,'v');
+  for(let x=3;x<=last+2;x++)put(x,6,'<');
+  for(let y=4;y<=6;y++)put(2,y,'^');
+
+  for(const [i,c] of [...' >> '].entries())put(i+1,1,c);
+  for(const [i,c] of [...(bit?' r<R':' R<r')].entries())put(i+1,2,c);
+
+  // The reference guard presses the complementary button during this tap.
+  put(1,4,bit?'R':'r');
+
+  const gate=bit?'|':'-';
+  const guard=['######','v<<<##','v>> ##','>o<@'+gate+'X',
+    '###'+gate+'##','###X##','######','######','######','######'];
+  const reference=bit?'r':'R';
+  const sentinelGuard=['########','>'+reference+'>>>>>v','^>>v#v <',
+    '^^#vv@'+gate+'X','^^ o<'+gate+'##',
+    '^<<##X##','########','########','########','########'];
+  return [rows.map(row=>row.join('')),guard,sentinelGuard];
+}
+
+function mapOf(slots,bit=0) {
+  const parts=rooms(slots,bit);
+  const map=parts[0].map((_,y)=>parts.map(room=>room[y]).join('#'));
+  // Prevent the independent primitive simulation ending when both guards are home.
+  map[9]='o'+map[9].slice(1);
+  return map;
+}
+
+function run(BC,level,state,word) {
+  for(const direction of word) {
+    const result=BC.step(level,state,direction);
+    if(result.loop)throw Error('unexpected belt loop');
+    state=result.s;
+  }
+  return state;
+}
+
+function values(level,state,slots) {
+  const result=Array(slots);
+  for(const [rank,pos] of state.p.slice(0,slots).entries()) {
+    const column=pos%level.w;
+    const slot=column/2-1;
+    if(Math.floor(pos/level.w)!==3 || !Number.isInteger(slot) ||
+        slot<0 || slot>=slots || result[slot]!==undefined)throw Error('not at a tape checkpoint');
+    result[slot]=rank;
+  }
+  return result;
+}
+
+// Program in terms of cursor. Logical values use reverse physical priority.
+// Start at descending permutation (with the configured ranks); first perform a full prefix shift, then halt at its first return.
+const program={
+ start:['L','carryTest'], // cursor initially sentinel; choose last data record
+ carryTest:['testPrevS','returnStart','carry'],
+ carry:['L swap','carryTest'],
+ returnStart:['checkpoint','scanNext'], // cursor is first data
+ scanNext:['testNextS','halt','scanCmp'],
+ scanCmp:['testAsc','chooseNext','scanAdvance'],
+ scanAdvance:['R','scanNext'],
+ chooseNext:['R','chooseEnd'], // cursor at i+1
+ chooseEnd:['testNextS','carryTest','chooseCmp'],
+ chooseCmp:['testSkip','chooseFar','carryTest'], // compare previous record's value and next record's value
+ chooseFar:['R','carryTest'],
+ halt:['finish','end']
+};
+function cool(a){let i=0;while(i+1<a.length&&a[i]>a[i+1])i++;let k=i>=a.length-2?a.length-1:a[i+2]>a[i]?i+1:i+2;return [a[k],...a.slice(0,k),...a.slice(k+1)];}
+// Simpler abstract record simulation, independent from map, for checking program semantics.
+function abstract(n){let a=[0,...Array.from({length:n},(_,i)=>n-i)],p=0,q='start',out=[],seen=new Set();for(let step=0;;step++){
+ if(step>100*n*n*(out.length+1))throw Error('step cap');let [op,...next]=program[q];if(op==='checkpoint'){if(p!==1)throw Error('cursor');let key=a.slice(1).join(',');if(seen.has(key))throw Error('duplicate');seen.add(key);out.push(a.slice(1));}
+ if(q==='halt'){if(p!==n)throw Error('halt cursor');return out;}
+ let b;switch(op){case 'testPrevS':b=(p+n)%(n+1)===0;break;case 'testNextS':b=(p+1)%(n+1)===0;break;case 'testAsc':b=a[p]<a[p+1];break;case 'testSkip':b=a[p-1]>a[p+1];break;}
+ if(b!==undefined){q=next[b?0:1];continue;}
+ for(let x of op.split(' ')){if(x==='L')p=(p+n)%(n+1);else if(x==='R')p=(p+1)%(n+1);else if(x==='swap'){[a[p],a[(p+1)%(n+1)]]=[a[(p+1)%(n+1)],a[p]];}}
+ q=next[0];
+ }}
+if(typeof module!=='undefined')module.exports={ROT,LEFT,SWAP,CMP,SENTINEL_CMP,H,V,SENTINEL_V,rooms,mapOf,checkerMap,checkerStates,checkerMoves,redTile,run,values,program,cool,abstract};
+return module.exports;})();
+const m = (require=>{const module={exports:{}};const base=require('./base');
+const {ROT,LEFT,SWAP,mapOf,values}=base;
+
+// Nonempty descending runs reach the full-prefix threshold when it is at most one.
+function fullPrefixAlways(n) {
+  return Number.isSafeInteger(n)&&n>=2&&1>=n-1;
+}
+
+function order(n) {
+  return [...Array.from({length:n},(_,j)=>j+1),n+2,0,n+1];
+}
+function level(BC,n) {
+  return BC.parse({map:mapOf(n+1),movement:'serial',goal:'cover',order:order(n)});
+}
+function ranks(n) {
+  return [...Array.from({length:n},(_,i)=>i),n+1];
+}
+function decode(level,state,n) {
+  const data=ranks(n).map(i=>state.p[i]);
+  const slots=values(level,{p:data},n+1);
+  const sentinel=slots.indexOf(n);
+  return slots.slice(sentinel+1).concat(slots.slice(0,sentinel)).map(rank=>n-rank);
+}
+
+const operations={r:ROT,l:LEFT,t:SWAP};
+function operationProgram() {
+  const tests={
+    testPrevS:{before:'r',after:'l',less:true,sentinel:true},
+    testNextS:{before:'l',after:'r',less:true,sentinel:true},
+    testAsc:{before:'',after:'',less:false},
+    // The preparation has already moved the farther candidate left once.
+    testSkip:{before:'tr',after:'',greaterAfter:'lt',less:true},
+  };
+  const result={};
+  for(const [name,[instruction,...next]] of Object.entries(base.program)) {
+    if(tests[instruction]) {
+      const {before,after,greaterAfter,less,sentinel}=tests[instruction];
+      result[name]={sentinel,before,after,greaterAfter,less:next[less?0:1],greater:next[less?1:0]};
+    } else {
+      const emit={L:'r',R:'l',swap:'t',checkpoint:'',finish:''};
+      result[name]={moves:instruction.split(' ').map(op=>emit[op]).join(''),next:next[0]};
+    }
+  }
+  return result;
+}
+
+function emitTape(word) {
+  const stack=[];
+  for(const op of word) {
+    const previous=stack.at(-1);
+    if((op==='r'&&previous==='l')||(op==='l'&&previous==='r'))stack.pop();
+    else stack.push(op);
+  }
+  return stack.map(op=>operations[op]).join('');
+}
+
+module.exports={...base,fullPrefixAlways,order,ranks,level,decode,operationProgram,emitTape};
+return module.exports;})(()=>base);
+/* BC1 multi-rabbit deterministic rules, dependency-free. */
+const BC=(()=>{
+const dirs={U:[0,-1],D:[0,1],L:[-1,0],R:[1,0]},opp={U:'D',D:'U',L:'R',R:'L'},ports={'⌝':'LD','⌟':'LU','⌞':'RU','⌜':'RD','-':'LR','|':'UD'},rot={'⌝':'⌟','⌟':'⌞','⌞':'⌜','⌜':'⌝','-':'|','|':'-'},belt={'<':'L','>':'R','^':'U',v:'D'},rev={'<':'>','>':'<','^':'v',v:'^'},keys='sgc';
+const copy=s=>({m:s.m.slice(),p:s.p.slice(),e:s.e.slice(),k:s.k});
+function parse(l){if(!['sync','serial'].includes(l.movement)||!['cover','exact'].includes(l.goal))throw Error('无效语义');let h=l.map.length,w=l.map[0]?.length;if(!w||l.map.some(r=>r.length!==w))throw Error('地图必须为矩形');let m=l.map.join('').split(''),p=[],g=[];m.forEach((c,i)=>{if(!'.# =@o*xX<>^v|-⌝⌟⌞⌜RrYysg cSGCeE+'.includes(c))throw Error('未知地块 '+c);if(c==='@'){p.push(i);m[i]=' ';}if(c==='o')g.push(i);});if(l.order){if(l.order.length!==p.length||new Set(l.order).size!==p.length||l.order.some(i=>!Number.isInteger(i)||i<0||i>=p.length))throw Error('无效顺序');p=l.order.map(i=>p[i]);}if(!g.length||p.length<g.length)throw Error('兔子数量不足或没有终点');return {...l,w,h,g,start:{m,p,e:p.map(()=>''),k:0}};}
+function status(l,s){let n=s.p.filter(p=>p>=0).length;if(n<l.g.length)return 'lost';if(!s.m.includes('*')&&!s.m.includes('e')&&l.g.every(g=>s.p.includes(g))&&(l.goal==='cover'||n===l.g.length))return 'won';return 'playing';}
+function hash(s){return s.m.join('')+';'+s.p.join(',')+';'+s.e.join(',')+';'+s.k;}
+function target(l,s,i,d){let p=s.p[i];if(p<0||!dirs[d])return -1;let [dx,dy]=dirs[d],x=p%l.w+dx,y=Math.floor(p/l.w)+dy;if(x<0||x>=l.w||y<0||y>=l.h)return -1;let q=y*l.w+x,a=s.m[p],b=s.m[q];if(ports[a]){if(a==='-'||a==='|'){if(!ports[a].includes(d))return -1;}else if(d!==s.e[i]&&!(ports[a].includes(s.e[i])&&ports[a].includes(d)))return -1;}
+if('.#=E'.includes(b)||ports[b]&&!ports[b].includes(opp[d]))return -1;if('SGC'.includes(b)&&!(s.k&(1<<keys.indexOf(b.toLowerCase()))))return -1;return q;}
+function micro(l,s,intents){let occ=new Map(s.p.map((p,i)=>[p,i]).filter(([p])=>p>=0)),to=s.p.map((p,i)=>target(l,s,i,intents[i])),cnt=new Map();to.forEach(q=>{if(q>=0)cnt.set(q,(cnt.get(q)||0)+1)});to=to.map(q=>q>=0&&cnt.get(q)===1&&!(occ.has(q)&&s.m[q]==='e')?q:-1);
+// Reject all moves depending on a stationary occupant, and all occupancy cycles.
+// Iterative dependency walk, so long rabbit chains cannot overflow the JS stack.
+let memo=new Map();function can(i){if(memo.has(i))return memo.get(i);let chain=[],seen=new Set(),j=i,ok=false;while(true){if(memo.has(j)){ok=memo.get(j);break;}if(to[j]<0||seen.has(j))break;seen.add(j);chain.push(j);let k=occ.get(to[j]);if(k===undefined){ok=true;break;}j=k;}for(let k of chain)memo.set(k,ok);memo.set(i,ok);return ok;}
+let moved=to.map((_,i)=>can(i)?i:-1).filter(i=>i>=0);if(!moved.length)return {s,moved};let t=copy(s);for(let i of moved){let p=s.p[i],a=s.m[p];t.m[p]=rot[a]||({x:'X',e:'E'}[a])||a;t.p[i]=to[i];t.e[i]='';}
+let red=0,yellow=0;for(let i of moved){let q=to[i],old=s.m[q],b=t.m[q];if(b==='X'){t.p[i]=-1;continue;}if(ports[old]&&old!=='-'&&old!=='|')t.e[i]=opp[intents[i]];if(b==='*')t.m[q]='+';if(keys.includes(b)&&b!==''){t.k|=1<<keys.indexOf(b);t.m[q]=' ';}if('SGC'.includes(b))t.m[q]=' ';if(old==='R')red++;if(old==='Y')yellow++;}
+if(red||yellow)t.m=t.m.map(c=>{for(let j=0;j<red%4;j++)c=rot[c]||({R:'r',r:'R'}[c])||c;if(yellow%2)c=rev[c]||({Y:'y',y:'Y'}[c])||c;return c;});return {s:t,moved,destinations:to};}
+function step(l,s,d,trace=false){if(status(l,s)!=='playing'||!dirs[d])return {s,frames:[],loop:false};let t=s,frames=[],events=[];function phase(ids){let active=new Set(ids),intents=t.p.map((_,i)=>active.has(i)?d:''),seen=new Set();while(intents.some(Boolean)){let h=hash(t)+';'+intents.join(',');if(seen.has(h))return false;seen.add(h);let r=micro(l,t,intents);t=r.s;if(!r.moved.length)break;if(trace){frames.push(copy(t));events.push(r.moved.map(i=>({id:i,to:r.destinations[i]})));}if(status(l,t)==='lost')break;let movedSet=new Set(r.moved);intents=t.p.map((p,i)=>movedSet.has(i)&&p>=0?belt[t.m[p]]||'':'');}return true;}
+let ok=true;if(l.movement==='serial'){for(let i=0;i<t.p.length;i++){if(status(l,t)==='lost')break;if(t.p[i]>=0&&!phase([i])){ok=false;break;}}}else ok=phase(t.p.map((_,i)=>i));return ok?{s:t,frames,events,loop:false}:{s,frames:[],loop:true};}
+function solve(l,start=l.start,{limit=150000,noDeath=false,symmetry=false}={}){const key=s=>symmetry&&l.movement==='sync'?s.m.join('')+';'+s.p.map((p,i)=>p+':'+s.e[i]).sort().join(',')+';'+s.k:hash(s);let q=[start],parent=[-1],action=[''],seen=new Set([key(start)]);for(let i=0;i<q.length;i++){let s=q[i],st=status(l,s);if(st==='won'){let path='';for(let j=i;parent[j]>=0;j=parent[j])path=action[j]+path;return {kind:'solved',path,visited:q.length,deaths:s.p.filter(p=>p<0).length};}if(st==='lost')continue;for(let d of 'UDLR'){let t=step(l,s,d).s;if(noDeath&&t.p.filter(p=>p<0).length>start.p.filter(p=>p<0).length)continue;let h=key(t);if(seen.has(h))continue;if(q.length>=limit)return {kind:'limit',visited:q.length};seen.add(h);q.push(t);parent.push(i);action.push(d);}}return {kind:'unsolvable',visited:q.length};}
+return {parse,step,solve,status,hash,micro,dirs};})();
+if(typeof module!=='undefined')module.exports=BC;
+
+const originalAssets={"BobbyCarrot":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAYCAMAAADAi10DAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURfj4+MBQMKWEY9i4kGNCIQAAAP///5Wg9ksAAAAHdFJOU////////wAaSwNGAAABNElEQVR42mJgY2NlAQM2GAAIIAagCDMzMxMLCysLEwsrKysbG0AAMYBUAUVYWViBwkzMQCGAAAIKsbGCARNQACTCBhBADBD9QDVgcRAbIICgQqwgIajxAAEEEQJaygi0ACIEEEAMEBFmBiCEigEEEESIkQGokYERIgQQQGAbWYBCrEAhiDKAAAK7C2g7MysQQ7QCBBBIiImZgQHoAaBpTCAhgACCOJWFBWg80EqwRoAAghjPysLAwAAVYQMIILAqRrBpTFDjAQIIZBYjI0gEEhxAIYAAAgUOkhBIDCCAwEIsjGAhRogQQAAxQDzIBNUH0ggQQFDXAzXD/Q0QQAzgAASFA0gXOMgAAoiBFehGBnBIMzExgZisAAEEDAKg95iAQkxAEsRkBQggBmjIs8JoVjaAAAMAy6MHS/PhdjUAAAAASUVORK5CYII=","bobby_death":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALAAAAAbCAMAAADrsvVBAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURf///2NCIcBQMKWEYwAAANi4kPj4+A4bfk4AAAABdFJOUwBA5thmAAAFBUlEQVR42mJgoDJgAQE8fEoBQAARtpw021gYmVmZmVlw8ikGAAGEz10szEDLWBmxSLHg1AJyH5IL0fmUA4AAQnYXmgtYmBkZGUEyGNaxMLIyAQELUJ6FEdO9QGGoFnQ+FQBAACG7C+hoDBkWYPAwoouDNAAdzMwCwoxI4Q50Gdh9EB3ofKoAgACC2g92F6bLmIGhzsrMguoTYLAxAzVA3IukhYWVlZWZEaiWEZKK0PmwxIRIVeS4FiCAIC6AuIuRFS2MQV5hZGJixJLvWYCeYWRixhQHBycLNj7UV0wQSZCx5DgWIIDQ3IXqa1AQsjGyYgYFE9gZTJiJm5kNnLhRjEARYGEGu5h89wIEENRUNmagSWysLOjiTIxswIjFMJoFnOkw7AT7nBHVwWyoXgBGDMjFLMAcS56DAQIIliqBRQUzK6aDQbkGwx+g1MmEFnLwVAxMVsgBysYI8jILXAiULViZQA7GXigyEkraAAEEK6aASZgNM4aZGMHeYMMohnGEMAsom6E4GJSfWVkQfgM5GKQRlK4RboNEDSOoWGJmxe9ggACChQwbMxsbhotZQOkaWg7A0jc0J4Hdy8yIJTOyoCRZJnD4MsNdDDKOEeJgFnhpBwowkE+BBRVm+kPLWQABBHMwMOaB2QsjjkG2g0t9YBIHewdUpgFFGcHuRXEwCyR/ATUgmw8OX1ZmJlQXg0s6YFpjhlcwQPeyYMn1IG+BPIMQBgggRJEPrAxYmTCLCWBBAVIPy5IsIFdC0gOiuAIZC1TBAnMwqpVMQAuZEHkR5C5WcEnOiqhQIPGGUmLDKkpQrYYUNAABBHcZM8gnsHCEawC7AORDZlawDMguqIOZ4KZDqmhwOLBgz4nMTEg1P9AMNpALwI6BWwepC1DjjBGcSiDBDxMECCBEgQtxLxuyi8HWg6VYoPEPppkQABroIElGZmwlByROmeHBCwJA90KqE2QXg3InyB+MqD5lZAFHL8JQgACCOwzsYJB7ES4GhyQLJIihGQxU8MAdzAhxHtBeNkS4YzY7QCEEdzAzOI2DSktQoQByIjyIWdlYUJsdUN+BUz1cFCCAEAHJDEkRwCSDogOSJoBSUAczwh0MqyNArT1QpY7NvdDABzftYC6GVOwgL4KlkVMxOOUxszCitDhQRQECCC4KSaqgVINSskCyHTOoYmGERTEoGzIhVeVgXcywDMqEkn7hgc/CDHMx2BZwbkFO2HBhcHkBK0sxRQECCCUZMzNBXIxwMCPUwSygtIBoDiClSnjugAYFKzNaUxsc+CA5ZligQYId5EVGRAXIBBcGZQdIyGMTBQggtBKBhQU55zIwgn0IiXhEgYPhYJCLwUUEuoNhgQ8q9WAOhgc7MyNS/QdkwmIDVJixgUINqyhAAKGYDU2RyA5mBQmjFSrg0pEJtcBkhFS5IBmMXAeKe0ZmpBiCBDsjom6HpFSoMKSqYGbBLgoQQBgOZkCpO8AVKRNmGwMzdzFiK4NhfgGnP/RgRw8ImDAo/hGpFV0UIIBQa0HMJh+48kHv7LEwYusvYO+YQlMLRsXKjKkYJozqMjRRgABC5Gc2RjYsNQoo5TCiNjCBYqBWADOmUlCDBEOUBVz4Ywt2XLGB1lVDFQUIIKSeAHrNCHMFSAJNKdjBzJh+A7b6WLB0cZmxOpgBu4MZsDoYLgoQQOhtQ+wDENj6dJgRSrwoAwsz1g4HWJgF3TMoogABBgD07hpeNIKZggAAAABJRU5ErkJggg==","bobby_down":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAAAZCAMAAADpJ1eaAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURf///2NCIcBQMKWEYwAAANi4kPj4+A4bfk4AAAABdFJOUwBA5thmAAADRklEQVR42mJgwApYQABFhBEEGEgFOMzBYxBAAGHVxsLCzMrKyogkysLIDASMQIqRBSaCaTI1zAEIIGzawLpYGRmZWWHaWBiBKphZGFmYgaJgZRARRojREI3UMQcggLBpAwmxgjQBFcKFwAAoBNQP1QZSDzGalYWBauYABBAObUBvsDCzILSBYx8owoKIFSSjKTeHEW4OQADh0AaKWSZG1DQBUoOWQKFGk2EOC1qigSsBCCAc2oAByQaETEj6WEBqGDENYmCgqjkAAYSsDUkVCxMbUBEbEwseNZhGY1pPujkAAYRdGwsjUIQFKIJQRozR1DAHIICwaoMmA1ZwLibeaKqYAxBAWLUBCxQ2NmDxAHQ3MwvRRlPHHIAAwqoNmMoYGYHBCIxYFgaijaaOOQABhFUbWIiNjQ1VgJDReM1hIdYcgADCZT0TqNwlzYlY1EDLb0YmJmTf4zUHIIAgIkyQGg5RejAxMYOqGFQnoqjBYz2y2eAIYWZCTsP4vQoQQBDbmSDaYEJAERZUB2FzIhPUMka07AG0Hi2hM7NgiCAJoJoDEEBg28HuQbIOVNRCKmEkRSys0HoZZg5cF6pdIBGYdaCiG5xmETUXVA3ciejmAAQQ2Ha4QQgHgIMDGLZIlTRMCXKQIekCxTzCY9CWBCh2QEYxI0Ia6iCoEgxzAAIIbj3UAVAXgDzGyMzGjFRHg9UwITmIkYkVJsQCsRvSqgBSDIjqlo2ZEZ8IhjkAAQS3HlgMALMeokkCVAgyG+EgSKAhxQ/Es7D0CbIJ2BoCuweRqIAtJKC5TPAWISQOGZHUoJsDEEBwQSYmcNuNGeEgFpRMBdaIFIkQvzHBa0Ww3azIIrD2KQuSCCQOWVDVoJgDEEDQ9AHSyIzwP1iEBcUjYDWISARrgpQE0OQAlmdmgQogsjgjCyOiYITEGJIIhjkAAQTWxALSxoLkHpAQRARhMogHD0IWYEnGBm57Ar0MYsJcBMohYM2wEAKLIATAcYgQwTQHIIDgtjOgWc/IwoIpAo9EYDHFAk4twBY0mMkCs54BxX6wg8AtZhakOESIYJoDEECwtjE4H7Egd2dYsImg9niAIiwozWOwLchqWUC5CUMzkgiGOQABBgAZrxyVMxUzCgAAAABJRU5ErkJggg==","bobby_idle":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADYAAAAZCAMAAABNYS0MAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURf///2NCIcBQMKWEYwAAANi4kPj4+A4bfk4AAAABdFJOUwBA5thmAAABnklEQVR42mJgYGBgAQEGZEBQBCCAQALMQMCIJEqECEAAMbAwMjOyMrMyswBFiRcBCCAGIJORCSjGCDKMaBGAAAIZxcjIwgp0AogmVgQggCBiLIwgF7ACCZgqAiIAAQTxMCMTEwszUlgRFAEIILAQExCysTEhApigCEAAQYSAtrMAhViIFgEIILD9TGwsQB8jvEtYBCCAwJHCysrKAsQI/xMUAQggUKSwsrEBuaxsrPBoIigCEECQQGJkY2VjZCRBBCCAoGJsbGwkiQAEEMTlTMA4QYkSQiIAAQQJXJAIEyhmiBUBCCAGBlCYMoEAWAYkhF8EbB9AAIHDFiwGFmGBhjZOEWhiBgggBnAKZQS7moURahAeEWAuYAZGHUAAgU0CGQTJvjD7oSKMLOAgR4gwAiMBGHcMAAEEKSWYmEABhUhJMBGY4XARkGtBAgABBFcENhcSwEgiUMPhIszQrAMQQAwQGWawEDNYEbIIK9hwuAgof4OdBBBAoOQGzu5AmhnMZEEWYYT4DS4CK4MAAghaArKwwGgWVBEMNRABgAADAIGcC/i7d+vbAAAAAElFTkSuQmCC","bobby_left":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAAAZCAMAAADpJ1eaAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURf///2NCIcBQMKWEYwAAANi4kPj4+A4bfk4AAAABdFJOUwBA5thmAAAEOklEQVR42mJgoDFgAQECIsgAIIBQ1WFqZMEngM1sdD2MzKzMzPhFUAwCCCAYn4EFrIwFSQEjK5JODAGwECMzM5ImsCBYBNV2VvwiEINgtgMEEMwUFogyRhaoLlZmkPWMjIwQnRgCYJPBmhhhmhAmw22D2I6kCYsImkEAAQQxhxHibIT1QElmZlYgzYhdAKwJ7EQmFCdCrYMaA9IGth2mC1MEwyCAAILYBlbGhLCelZUR6GiQh7ELIDSxIBsNZEO8DxZiYWUFBSsjUBgaGZgimAYBBBDENrDPWBD+ANnMxAT3B4YAKMWxggKakQXVPRCTWRC6wPaxsCDnCmQRTIMAAgiqigkMGJHSHjMbKxsbkgiqAMyJSJpYIP5Ctg0IGJmBmpANRhPBMAgggHBZz8jGwsqCJIQhADKaFawJ2Y2sTEgiYDWMaJqwiKAYBBBAUOvQbWNhYgMaj+wgdAEgYGVhRjebBd02iAAThhJkERSDAAIIh/VAN7OCkiArMyJZowhAzMHwLLqjweUAajmEIYJqEEAAwVM/im3AVMYGTJ/AgGSF5mB0AYgYWBMrkhOZIcYgl3BgPfhEUA0CCCCog9BtA/mUlQ01g6AKQAplkCakcpAZ3TawycxIRQMWEVSDAAIIZh2GbYxAESbUZI4qAMkJjCiWMUJFEELgxIpsOxYRFIMAAgjuIDY2FPcwgeok5EzNBIp5tKIBrAk5l2MRQTUGnKWYQUUaC4btECGAAEIUT6xMiKQPLJjASQEkxMgIrYJQBGCaIIYjpQZWJhTbgMkVUswgik9QkkYv9ECxCBECCCCE0awscBFwHQAWYGKBVHkIB7EwImc8sINQLAOLwNsSLOASGKwGVlrBvIFsPdRBIIMAAgjVQRBtEAeDBUB5AuwgsBKwCmZoZoBoYmZBWAYNM7CrYY6GNEdAboTUb4yMLJBWBROS95ENAgggSAZihlsHtp0VmMpAtTukwQMUgpgD1ARSyozsIFaEZQiPwRtFQAmwWTA3Qp0HTsAI+1EMAgggcBoHV4ogERaI9WD3geIUnByQzGGCCiA8BooQFkS7ASTEBC60WKEVLMQsIA12EMx5EHOQfQYzCCCAIBHECAkJUIBAUgxIAOwAaEMCaA6omkaJeRZmhBNZUPIUK6IoZoGbBTYY5lWQLmZEaweagkDJEyCAoO08RiZGSMpjYYG3JFhYYJaBzQG7GxFEsIYEUqDBhJDLPXCqBpmFZDAz2GBGFtRWCah1AxQBCCB4rgLW1GzAcg3R/gKnIKgYtKnDjCQCokHhCReBZhaQGpT2IAvELORGE0iQmZEZ3k4Am8AMcQ5AAEFDGpxygDUKUi3ACGq6IIlBWi4wEYhqsBNhakCJEdzmZ2ZEKZmYQZYjFUyMzCywnM6CqMtgPIAAgvc6cPagsPSEWJBYSGpgLEa0LgWqGWCvonapkNUABBgAklQcWwZTF44AAAAASUVORK5CYII=","bobby_right":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAAAZCAMAAADpJ1eaAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURf///2NCIcBQMKWEYwAAANi4kPj4+A4bfk4AAAABdFJOUwBA5thmAAAEN0lEQVR42mJgoDVgAQECIkgAIIAQSjD1ECeE3yAGFmZmVmZGFnwiKMYABBBEAKSEhQEhChZgZURWiCkE0sbMzIhsGFiEBcM9KPaji7BAHQg1BiCAQCKMECUscLNYmBkZGUHWg1yASwiojRGiDWE2M4bZUG3IalBF0I0BCCCoEoijGWEmsQA1sbACvQ8SwyEE0sYEdiJMG0gEbA6S2YyMYPsRZqOLoBsDEEAwNUxgJUjWA70JdDYjKytOIbgTYdpYGKGhyIiIIRagIFAL0MesrCxYRdCMAQggmKtZwD5jRcQHyJFMjEjpDVMIYjIwsFlZIZENtgtiNoqLGBmRcwS6CKoxAAEENZkJDJDtYmJjY2VDTqCYQlBtyE5kAYcRyGcsCDVsbMyMKOagiqAaAxBA2O0CC7CwsrAx4hECWg7SxopsNEiEiRXdaKA4mseQRNCMAQggFLvQbGdhYWPCIwQRYWZhRbcLpdBhQhdCF0EzBiCAsNrFAk5xrCysyEkaixDEZFYMg9DKIVakDIQpgmYMQACh2gUvdFhBgcjMzIZIZhhCoOwG1oYU0xCDmFlRbAfqY2ZmwSWCbgxAAKHaxYKcNYCpCrmIQxcCmgzRxsyCbhdyYgSWccgmY4igGwMQQKh2oWYFVjZGFgbcQuDci5wXIGUeqjZIYcHGxoBTBM0YgACC+56NjQ25NgHmQ1C9xIQmBPQKE2owsrGh+wxFBGoQihpgFmdGZCq4JogagACCJXwmVkSxBCyoQIUSKEEwQZUhCSEqIbDBCG0Qu5hYkVMDtIBhRPcqStZgYkSqkwECCCYGStKw8hZUrTBBhKBlLlQI1UFMUAfBS3cWFqgI3DKwGnBJjGQ9zBvIxiBcBBBAMG0oDgLlAbAQzOngoh2qCmoSCzzI4NoQboaFIciFkCYJrLYDaQK3LligXkUYA1ECEEBQbRCrmMFZCKQBVE6AanZgWmOFCQElwdUN2CSoZaxwB0HsRfUY1IUgM5BsByd9aMsJwxgGgAAC28UCFgNViuC0zgJJeEAEcSUDTIgJySRmUDwwMsK9BixIQEUUE8KvQFmgJ6BmsMAbDOCaC+pMFGMgDgIIILCDQMkOFCqMsJgEOwjERW6QgB0EbIFATEI4kRnargFnAuQ8BQ4LiBnw5gEzxEEwr8LSKygWITYBBBCkRQs2GWwdNDjA6ZwF7h647czgch/c3IW5B9aqZYHZzohU+UPNQLKLEWw03KugTA9tZkDUAAQQOLDZgAUTuDiA2A7mg1MRuggzrLEDFwG6Aawb5iJIlCICCWwGUgOKGRSgSF4FO4mZFWYGAwNAAEGqDnBNApSAtk1Zwa0sYOkDi1aoCFLDByYCavuyIFIxM7jlz8iG1DoHtbyQkgcsBTKitunhdRlAACF3Q1hYkDs8LBhdIGwiKDIsIF+gBT8KF85hZGbBYTpAgAEAl+YcW3OaM9YAAAAASUVORK5CYII=","bobby_up":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAAAZCAMAAADpJ1eaAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAVUExURf///2NCIcBQMKWEYwAAANi4kPj4+A4bfk4AAAABdFJOUwBA5thmAAAC30lEQVR42mJgwAYYWRiBgIWFATcAyjMQAkQYAzIHxSCAAMKqj5GFmQkIgEIwQRZMNWDAgm4MC4nGYJgDEEA49DEChRgZgaLMMCGEGogyFiY0AfKMwTAHIIDg+piQ9YF1MgLVMjPChBBqmCFCLGgCWKwnxhh0cwACCKGPEVkfWIgFKMDIiOQ5VDVQASaEORjWE2MMmjkAAQQXZETVB/Qw0NmIYERSgyoAFEGYg2E9McagmgMQQFAhDH0sjNC4RVIEVYMswIJmDjnGoJoDEEC49EHSGooIIxYRkNGUGoNqDkAA4dAH1caEHEE41OCznhhj0MwBCCDs+lgYmVnBAszMCCF0swlbT5QxaOYABBB2fSzMrKysYAG4CKYawtYTYwy6OQABhF0fKJUDIxapUMVQQ4z1RBiDYQ5AAGHXBxViQhdAUkOM9ZDsy8SIxxgMcwACCIc+REDiNJso6xkx0wcBJwIEEA6N4PABA9yGE2E9NL0i5wRCTgQIIDTrYRELLBiYWZmxOxFJDVqixm49yCBGJhacalDNAQggNOsZYTUwIyhqQZUlHjVoZkOcjGw9sC4FCQANYoQGNaYadHMAAgjNerg/0ByEoQbiVbATGRmRCgIU65EdhEMNhjkAAQStx9DDA9SWAGtiRNR1KGrAxT1EBNG+QraeBSYCNgiRQtDUYJgDEEDgVhya9dCwZWSE+xSLGlDggw1iQbEMZj08oTGhtQjR1aCbAxBAEKtZWJCtR7gI4SBMNZBAY0YpK6DWI5wAFWFhwK0GzRyAAII0R2BNXZTGBUqrEl0NiAKHOguKEFiYGd4eQjGDAZsaDHMAAghqG8iBbMBgQ21tsbEg1QsoalhYmZnZ2IAsRmagEDMzKwuoDgCWumxgy5jh1QIzCxszSq2JqgbTHIAAQnI3XgehqWEBaWZjZQQZDzKIGclByK18XA6CN/ExzAEIIIzAxBFn6GpgDAwRbOoJW4JQChBgAOI7FyDxD9XaAAAAAElFTkSuQmCC","tile_conveyor_down":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAMAAACROYkbAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAnUExURVBoYGB4cICYmJi4uLDQ2NDg6Pj4+EBAQJiAIPjIAGBYKCgwMPjoSJMolioAAADDSURBVHjalJDbDoQgDAW7isJa/v979/RGWV8IhphMkckg3ffBtVaWVwUoc+u9cXD7+tODZY8xBtBdPo8elhEAS3ZZjc6t6/HGxiJsagXQJYMwAi4VeFFwFBln0RWCMNoHWTSE/OjQeRRNgmHcLaK3cbeIVndcFVGZjYAyFxlnkXEWlSFwowtGUQqsKDiKXPBn3C2it3G3iFZ3XBXR6o6rItr96+8iOs/JCMDKouAoMs4iAB0HpREgPIqMs8g4iwA/AQYAiPoa20trosgAAAAASUVORK5CYII=","tile_conveyor_left":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAMAAACROYkbAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAwUExURUhYUFBoYGB4cICYmJi4uLDQ2NDg6Pj4+KiIYLiYcEBAQJiAIPjIAGBYKCgwMPjoSLB2hL8AAACFSURBVHjazNO5DsMwDANQNUfTSDT9/3/bBImD0pvgpVyIN1iAL9u295n1yjJnbessmbK2yTRZG8mIKHxaRRU7RZh7AKC3VrmrohNgzgrEobtVTlWFCmG8x7VWMTpBBVq5xrG1qlTVMYC6YnzA8BaGD3H4Gv/gL7x+cr71pG3fP5KsvwIMAEJgIUEDWGVCAAAAAElFTkSuQmCC","tile_conveyor_right":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAMAAACROYkbAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAwUExURUhYUFBoYGB4cICYmJi4uLDQ2NDg6Pj4+KiIYLiYcEBAQJiAIPjIAGBYKCgwMPjoSLB2hL8AAACNSURBVHjazJPBEoMgDERTrbUmsP7/37YZRFhuGXroXl52k4EBVPb95dqKnmvUy7aSlqiXRVhRL8hmhq8qwYmNCU9nUaSUTPWmckI9J09DVC2lE1rZqsK+5+RpVbkWQ2Wr7g0pwZDIsCHOjFJdbFVh33P+YoHpI8xe4uwz/sG/8Ojk33rQy3G8SVH/EWAAKJohNR3Rm/gAAAAASUVORK5CYII=","tile_conveyor_up":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAMAAACROYkbAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAnUExURVBoYGB4cICYmJi4uLDQ2NDg6Pj4+EBAQJiAIPjIAGBYKCgwMPjoSJMolioAAADFSURBVHjalI5RDoUgDASroqL1/ud9C0sp6dcrIcTBsrNyXbvet74vzhvQuH4P1leVXAG1HQ+5j2JpBchVNsXnh3EElA27z/YI4/ZPcU1u77WHAOTExTQCTgbQSHYj2RufDHCjBZhxPhhGY2u8BPxtjI0la4yNJWuMjaWsRkBZjWQ3GlvjMgOGcQRMowfQSPbGMyBhjI0la4yNJWuMjSVrjI0la4yN5TgWIwC7pWlPGDyNZG8MkH0XNwI6m5HsRmNrDPgJMACCYBrb7wV86AAAAABJRU5ErkJggg==","tile_finish":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAMAAACROYkbAAAABGdBTUEAAK/INwWK6QAAABl0RVh0U29mdHdhcmUAQWRvYmUgSW1hZ2VSZWFkeXHJZTwAAAAwUExURWB4cLDQ2NDg6Pj4+KiIYLiYcMCgcMiogNCwiNi4kLgwKMhAONhgWOiQgPC4qOgAADZfwF0AAAE2SURBVHjalFMLjoUgDBxBLA/53P+2O21xxWxM9jURnem0tFAhIscRIi2IfEQM10Gr73jRg4RBpw4V1NEVdYZMPG3iQBetmx6STWtEjHTn0UjQYmzDsPtMozjGK6HqofE3ET2+KbK3xfdZoWbw+JmQegQjpptdVC6z5kquVlV3ZmxdJTVES61GMgZYKq1Z3bp0dfgOzbbpXv38cHn19KSgr5vg43ytrhy+eFumMK9W5oq3BNdW/0nwbOGMawvxPGcj1kIb558WtuchbqWth9hKWQ6RsWV7HuIGPK8RGP2+xj6If69RCwGe1wgkrIOElCyDDxLjFS+DpHjdkOGy4x5l7EI8rlEeF77M8T3KxJC0AxtzBLaT+HcoLioo73jR45OzUmp7ypK/xZAjHUfaaUn8Z/0O/wgwANnwIcG9/pZKAAAAAElFTkSuQmCC","tileset":"data:image/png;base64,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"};
+function originalRenderer(canvas,images) {
+const ctx=canvas.getContext('2d');
+let level,state,anim,faces,lastMoveAt,speed=2,ready=true;
+const tileIndex={' ':18,'*':19,'+':20,'o':44,'x':30,'X':31,'s':32,'S':33,'g':34,'G':35,'c':36,'C':37,'R':22,'r':23,'Y':38,'y':39,'⌜':24,'⌝':25,'⌟':26,'⌞':27,'-':28,'|':29,'<':40,'>':41,'^':42,'v':43,'e':45,'E':46};
+const arrow={U:'↑',D:'↓',L:'←',R:'→'},dirName={U:'bobby_up',D:'bobby_down',L:'bobby_left',R:'bobby_right'};const palette=['#e8aa4a','#88d2e5','#c3a5ee','#b5d686','#e69b9b','#c9d6e1'];
+
+const tasks=s=>s.m.filter(c=>c==='*'||c==='e').length;
+
+let paintState=null;function at(x,y){return x<0||y<0||x>=level.w||y>=level.h?'.':(paintState||state).m[y*level.w+x]}
+function grass(x,y){let u=at(x,y-1)==='.',d=at(x,y+1)==='.',l=at(x-1,y)==='.',r=at(x+1,y)==='.';let bits=+u*8+ +d*4+ +l*2+ +r;return ({15:0,14:1,13:2,11:3,7:4,10:5,9:6,5:7,6:8,0:0,3:10,12:11,4:4,8:9,1:6,2:5})[bits]??0}
+function fence(x,y){let u=at(x,y-1)==='=',d=at(x,y+1)==='=',l=at(x-1,y)==='=',r=at(x+1,y)==='=';return l&&r?12:r&&d?14:l&&d?15:r&&u?16:l&&u?17:u||d?13:12}
+function drawTile(k,x,y){ctx.drawImage(images.tileset,(k%8)*16,Math.floor(k/8)*16,16,16,x,y,32,32)}
+function render(now){if(!ready||!level)return;ctx.imageSmoothingEnabled=false;let f=anim?Math.min(1,(now-anim.start)/anim.walkDuration):0;let deathFrame=anim&&f===1?Math.min(7,Math.floor((now-anim.start-anim.walkDuration)/anim.deathFrameDuration)):0;let visual=paintState=(anim&&f===1)?anim.to:state,from=anim?.from||state;for(let y=-1;y<=level.h;y++)for(let x=-1;x<=level.w;x++){let c=at(x,y),p=y*level.w+x,xx=(x+1)*32,yy=(y+1)*32,k=c==='.'||c==='#'?grass(x,y):c==='='?fence(x,y):tileIndex[c]??18;if(x>=0&&x<level.w&&y>=0&&y<level.h&&c===' '&&level.start.p.includes(p))k=21;drawTile(k,xx,yy);let beltName=({'<':'left','>':'right','^':'up','v':'down'})[c];if(beltName)ctx.drawImage(images['tile_conveyor_'+beltName],Math.floor(now*speed/200)%4*16,0,16,16,xx,yy,32,32);if(c==='o'&&!tasks(visual)){ctx.drawImage(images.tile_finish,(Math.floor(now/160*speed)%4)*16,0,16,16,xx,yy,32,32)}}
+let ps=[];for(let i=0;i<from.p.length;i++){let a=from.p[i];if(a<0)continue;let ev=anim?.moves.find(e=>e.id===i),b=ev?ev.to:a;let x=(a%level.w+(b%level.w-a%level.w)*f+1)*32,y=(Math.floor(a/level.w)+(Math.floor(b/level.w)-Math.floor(a/level.w))*f+1)*32;let d=b-a,dir=d===1?'R':d===-1?'L':d===level.w?'D':'U';if(level.w===1&&d)dir=d>0?'D':'U';ps.push({i,x,y,ev,dir,dead:ev&&anim.to.p[i]<0})}ps.sort((a,b)=>a.y-b.y||a.x-b.x);for(let p of ps){let {i,x,y,ev,dir,dead}=p;ctx.save();if(dead&&f===1){ctx.drawImage(images.bobby_death,deathFrame*22,0,22,27,Math.round(x-6),Math.round(y-22),44,54)}else if(ev&&f<1){let im=images[dirName[dir]],raw=Math.min(7,Math.floor(f*8)),frame=(dir==='L'||dir==='R')?(raw+4)%8:raw;ctx.drawImage(im,frame*18,0,18,25,Math.round(x-2),Math.round(y-18),36,50)}else if(!anim&&faces[i]&&now-lastMoveAt>5000){let frame=Math.floor((now-lastMoveAt-5000)/200)%3;ctx.drawImage(images.bobby_idle,frame*18,0,18,25,Math.round(x-2),Math.round(y-18),36,50)}else if(ev||faces[i]){let face=ev?dir:faces[i],frame=(face==='L'||face==='R')?3:7;ctx.drawImage(images[dirName[face]],frame*18,0,18,25,Math.round(x-2),Math.round(y-18),36,50)}else ctx.drawImage(images.BobbyCarrot,Math.round(x-2),Math.round(y-16),36,48);if((level.movement==='serial'||level.start.p.length>=4)&&!(dead&&f===1)){ctx.fillStyle='#18261d';ctx.beginPath();ctx.arc(x+24,y+23,7.5,0,2*Math.PI);ctx.fill();ctx.strokeStyle=palette[i%palette.length];ctx.lineWidth=1.5;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i+1,x+24,y+23)}ctx.restore()}paintState=null}
+
+return (board,frame,now,motion,directions,lastMove)=>{
+  level=board; state=frame; anim=motion; faces=directions; lastMoveAt=lastMove; render(now);
+};
+}
+/* Independent evaluator for the tiles used on the exported research boards. */
+const movement = {U:[0,-1], D:[0,1], L:[-1,0], R:[1,0]};
+const conveyors = {'^':'U', v:'D', '<':'L', '>':'R'};
+const rotated = {'|':'-', '-':'|', R:'r', r:'R'};
+
+function physical(raw) {
+  const {map, order} = raw;
+  const width = map[0]?.length;
+  if (raw.movement !== 'serial' || raw.goal !== 'cover' || !width ||
+      map.some(row => row.length !== width || /[^.# @oX<>^v|Rr-]/.test(row))) {
+    throw Error('This evaluator supports only the research tile set and serial cover rules.');
+  }
+  const height = map.length;
+  const grid = map.join('');
+  const starts = [...grid.matchAll(/@/g)].map(item => item.index);
+  const goals = [...grid.matchAll(/o/g)].map(item => item.index);
+  const gates = [...grid.matchAll(/[-|]/g)].map(item => item.index);
+  if (gates.length > 30 || !goals.length || starts.length < goals.length ||
+      (order && (order.length !== starts.length || new Set(order).size !== starts.length ||
+        order.some(index => !Number.isInteger(index) || index < 0 || index >= starts.length)))) {
+    throw Error('Unexpected shape of research board.');
+  }
+
+  const gateIndex=new Map(gates.map((cell,index)=>[cell,index]));
+  const allGates=(1<<gates.length)-1;
+  const start = {p:order ? order.map(index => starts[index]) : starts, red:false, turn:0};
+  function tile(state, position) {
+    const initial = grid[position];
+    const gate=gateIndex.get(position);
+    if (gate!==undefined) return state.turn&(1<<gate) ? rotated[initial] : initial;
+    if (initial === 'R' || initial === 'r') return state.red ? rotated[initial] : initial;
+    return initial === '@' ? ' ' : initial;
+  }
+  function status(state) {
+    if (state.p.filter(position => position >= 0).length < goals.length) return 'lost';
+    return goals.every(position => state.p.includes(position)) ? 'won' : 'playing';
+  }
+  function allows(tile, direction) {
+    return tile === '|' ? 'UD'.includes(direction) : tile === '-' ? 'LR'.includes(direction) : true;
+  }
+  function step(current, direction) {
+    if (!movement[direction] || status(current) !== 'playing') return {s:current, loop:false};
+    const state = {...current, p:[...current.p]};
+    let living = state.p.filter(position => position >= 0).length;
+    for (let rabbit = 0; rabbit < state.p.length && living >= goals.length; rabbit++) {
+      if (state.p[rabbit] < 0) continue;
+      let intent = direction;
+      // Others are stationary throughout this rabbit's serial phase.
+      const seen = new Set();
+      while (intent) {
+        const from = state.p[rabbit];
+        const [dx,dy] = movement[intent];
+        const x = from % width + dx;
+        const y = Math.floor(from / width) + dy;
+        if (x < 0 || x >= width || y < 0 || y >= height) break;
+        const to = y * width + x;
+        const source = tile(state,from);
+        const destination = tile(state,to);
+        if ('.#'.includes(destination) || state.p.includes(to) ||
+            !allows(source,intent) || !allows(destination,intent)) break;
+        const key = from + ':' + intent + ':' + Number(state.red) + Number(state.turn);
+        if (seen.has(key)) return {s:current, loop:true};
+        seen.add(key);
+        const gate=gateIndex.get(from);
+        if (gate!==undefined) state.turn^=1<<gate;
+        if (destination === 'X') {
+          state.p[rabbit] = -1;
+          living--;
+          break;
+        }
+        state.p[rabbit] = to;
+        if (destination === 'R') {
+          state.red = !state.red;
+          state.turn ^= allGates;
+        }
+        intent = conveyors[destination];
+      }
+    }
+    return {s:state, loop:false};
+  }
+  return {width,height,grid,goals,start,tile,status,step};
+}
+if (typeof module !== 'undefined') module.exports = physical;
+
+const boardDirection={U:'L',D:'R',L:'D',R:'U'};
+const rotatedTile={'^':'<','v':'>','<':'v','>':'^','-':'|','|':'-'};
+
+// Positions in the controller's original axes. All four fixed rooms keep their
+// coordinates, and the right end of the lengthening tape stays at column 16.
+const family={
+  crossSize:26,
+  fixedLength:88,
+  tapeEnd:16,
+  near:{x:81,y:9},
+  sentinel:{x:80,y:3},
+  checker:{x:81,y:15},
+};
+
+function orientTile(tile) {
+  return rotatedTile[tile]??tile;
+}
+
+function toBoard(origin,x,y) {
+  return {x:origin.x+y,y:origin.y-x};
+}
+
+const adjacent=[[0,0],[1,0],[-1,0],[0,1],[0,-1]];
+
+function packRooms(main,rooms,crossSize) {
+  const occupied=rows=>rows.flatMap((row,y)=>Array.from(row,(tile,x)=>tile==='#'?null:[x,y]).filter(Boolean));
+  const mainTiles=occupied(main);
+  const shapes=rooms.map(occupied);
+  const end=main[0].length+rooms.reduce((size,rows)=>size+rows[0].length+1,0);
+  for(let length=main[0].length;length<=end;length++) {
+    const stride=length+2;
+    const index=(x,y)=>(y+1)*stride+x+1;
+    const halo=(tiles,x,y)=>new Set(tiles.flatMap(([cx,cy])=>
+      adjacent.map(([dx,dy])=>index(cx+x+dx,cy+y+dy))));
+    const wall=halo(mainTiles,0,0);
+    const options=shapes.map((shape,i)=>{
+      const xs=shape.map(([x])=>x),ys=shape.map(([,y])=>y);
+      const minX=Math.min(...xs),maxX=Math.max(...xs);
+      const minY=Math.min(...ys),maxY=Math.max(...ys);
+      const locations=[];
+      for(let y=-minY;y<crossSize-maxY;y++) {
+        for(let x=-minX;x<length-maxX;x++) {
+          const cells=shape.map(([cx,cy])=>index(x+cx,y+cy));
+          if(cells.some(cell=>wall.has(cell)))continue;
+          locations.push({x,y,cells,halo:halo(shape,x,y)});
+        }
+      }
+      return {i,locations};
+    }).sort((a,b)=>a.locations.length-b.locations.length);
+    const origins=[];
+    function place(depth,placed) {
+      if(depth===options.length)return true;
+      const {i,locations}=options[depth];
+      for(const candidate of locations) {
+        if(placed.some(other=>candidate.cells.some(cell=>other.halo.has(cell))))continue;
+        origins[i]={x:candidate.x,y:candidate.y};
+        if(place(depth+1,[...placed,candidate]))return true;
+      }
+      return false;
+    }
+    if(place(0,[]))return {length,origins};
+  }
+  throw Error('rooms do not fit the compact controller');
+}
+
+function arrangeBoard(n,model,layout) {
+  if(!Number.isSafeInteger(n)||n<2)throw Error('n 必须为至少 2 的整数');
+  const rooms=model.rooms(n+1);
+  const width=family.crossSize;
+  const tapeStart=family.tapeEnd+1-rooms[0][0].length;
+  const pair=model.fullPrefixAlways(n);
+  const packed=pair
+    ?packRooms(layout.map,[...rooms,model.checkerMap],width)
+    :{length:family.fixedLength,origins:[{x:tapeStart,y:0},family.near,family.sentinel,family.checker]};
+  const orient=({x,y})=>({x:y,y:packed.length-1-x});
+  const main=orient({x:0,y:0});
+  const checker=orient(packed.origins[3]);
+  const sections=rooms.map((rows,i)=>({...orient(packed.origins[i]),rows}));
+  const height=packed.length+(pair?0:Math.max(0,-tapeStart));
+  const cells=Array.from({length:height},()=>Array(width).fill('#'));
+  const owners=Array.from({length:height},()=>Array(width).fill(null));
+
+  function place(room,owner) {
+    const starts=[];
+    for(const [row,line] of room.rows.entries())for(const [column,tile] of [...line].entries()) {
+      if(tile==='#')continue;
+      const {x,y}=toBoard(room,column,row);
+      if(x<0||y<0||x>=width||y>=height)throw Error('room outside the common board');
+      for(const [dx,dy] of adjacent) {
+        const neighbor=owners[y+dy]?.[x+dx];
+        if(neighbor!==null&&neighbor!==undefined&&neighbor!==owner)throw Error('rooms must be isolated');
+      }
+      owners[y][x]=owner;
+      cells[y][x]=orientTile(tile);
+      if(tile==='@')starts.push(y*width+x);
+    }
+    return starts;
+  }
+
+  const dataStarts=sections.flatMap((room,index)=>place(room,index));
+  const mainStarts=place({...main,rows:layout.map},3);
+  const checkerStarts=place({...checker,rows:model.checkerMap},4);
+  const scanOrder=new Map();
+  for(const [y,row] of cells.entries())for(const [x,tile] of row.entries()) {
+    if(tile==='@')scanOrder.set(y*width+x,scanOrder.size);
+  }
+  const order=[...model.order(n).map(i=>dataStarts[i]),...mainStarts,...checkerStarts]
+    .map(pos=>scanOrder.get(pos));
+  const map=cells.map(row=>row.join(''));
+  let column=0;
+  for(const section of sections) {
+    section.column=column;
+    section.width=section.rows[0].length;
+    column+=section.width+1;
+  }
+  return {raw:{map,movement:'serial',goal:'cover',order},data:{...sections[0],sections},main,checker};
+}
+
+function dataCell(sections,column,row) {
+  const section=sections.find(item=>item.column<=column && column<item.column+item.width);
+  if(!section)throw Error('expected a tape or guard tile');
+  return toBoard(section,column-section.column,row);
+}
+
+if(typeof module!=='undefined') {
+  const fs=require('node:fs'),model=require('./model');
+  const layoutFor=n=>model.fullPrefixAlways(n)?require('./pair_layout.json'):require('./layout.json');
+  const arrange=n=>arrangeBoard(n,model,layoutFor(n));
+  const full=n=>arrange(n).raw;
+  if(require.main===module) {
+    const n=Number(process.argv[2]??2);
+    const level=full(n);
+    require('./core').parse(level);
+    fs.writeFileSync(process.argv[3]??'level-'+n+'.json',JSON.stringify(level));
+  }
+  module.exports={arrange,full,dataCell,toBoard,boardDirection,orientTile,layoutFor};
+}
+
+
+const $=id=>document.getElementById(id);
+const arrows={U:'↑',D:'↓',L:'←',R:'→'};
+const keyboard={ArrowUp:'U',ArrowDown:'D',ArrowLeft:'L',ArrowRight:'R'};
+const stages={
+  init:'共享移位段',pairCycle:'共用交换回路',return:'共享哨兵检查',end:'主控制兔已到出口',
+  carryReturn:'共享搬运回程',scanReturn:'共享扫描读取',
+  carryTest:'检查搬运边界',carryTestD:'记录排列并开始扫描',carryTestR:'向前搬运选中值',
+  scanNext:'检查哨兵',scanNextD:'前往出口',scanNextR:'准备比较相邻值',
+  scanCmp:'比较相邻值',scanCmpD:'继续扫描',scanCmpR:'准备选择前缀',
+  chooseEnd:'检查前缀边界',chooseEndD:'搬运末值',chooseEndR:'准备比较跨位值',
+  chooseCmp:'比较跨位值',chooseCmpD:'搬运较远的值',chooseCmpR:'搬运相邻值',
+};
+
+const decisions=m.operationProgram();
+const explanations={
+  carryTest:['检查所选值左侧是否是哨兵。','哨兵在左侧，记录本轮排列。','左侧还有值，继续把所选值往前搬。'],
+  scanNext:['检查下一槽是否是哨兵。','已扫到哨兵，可以走向出口。','下一槽是值，进入相邻比较。'],
+  scanCmp:['读取准备好的两个相邻槽，判断降序段是否延续。','降序段延续，继续扫描。','降序段到此为止，开始选前缀。'],
+  chooseEnd:['检查候选之后是否是哨兵。','候选已到末尾，搬运末尾值。','还有一个候选，进入隔位比较。'],
+  chooseCmp:['准备阶段把两个隔位值调到相邻槽。','选择较远的槽。','选择较近的槽。'],
+};
+const canvas=$('board'),focus=$('focusBoard'),tileSize=32;
+const focusWidth=13,focusHeight=9;
+const focusCtx=focus.getContext('2d');
+focus.width=focusWidth*tileSize;
+focus.height=focusHeight*tileSize;
+let drawOriginal,lastDraw=-Infinity;
+let n,controller,game,board,level,state,steps,checkpoints,lastPermutation,notice,timer;
+let labels,comparisonButton,checkerUp,mutable,gridState,previews;
+let motion=[],motionIndex=0,faces,lastMoveAt=0,lastFocus;
+
+function position(room,x,y) {
+  const cell=toBoard(room,x,y);
+  return cell.y*board.width+cell.x;
+}
+function controlState() {
+  return labels.get(state.p.at(-2));
+}
+function currentOutcome() {
+  const status=board.status(state);
+  return status==='playing'&&[n,n+2,n+3,n+4].some(rank=>state.p[rank]<0)?'lost':status;
+}
+function recommended() {
+  const inputs=controller.inputs[controlState()]??'';
+  if(inputs.length===1)return boardDirection[inputs];
+  if(inputs.length===2)return boardDirection[board.tile(state,comparisonButton)==='R'?m.H[0]:m.V[0]];
+  return '';
+}
+function decode() {
+  const tape=game.data;
+  const positions=[...state.p];
+  for(const rank of m.ranks(n)) {
+    const pos=positions[rank];
+    const x=pos%board.width,y=Math.floor(pos/board.width);
+    positions[rank]=(x-tape.x)*tape.width+tape.y-y;
+  }
+  return m.decode({w:tape.width},{p:positions},n).join(' · ');
+}
+
+function nativeState(snapshot) {
+  if(!gridState||snapshot.red!==gridState.red||snapshot.turn!==gridState.turn) {
+    const tiles=level.start.m.slice();
+    for(const pos of mutable)tiles[pos]=board.tile(snapshot,pos);
+    gridState={red:snapshot.red,turn:snapshot.turn,tiles};
+  }
+  return {...level.start,p:snapshot.p,m:gridState.tiles};
+}
+
+function advanceMotion(now) {
+  while(motionIndex<motion.length) {
+    const phase=motion[motionIndex];
+    if(now<phase.start+phase.duration)return phase;
+    for(const event of phase.moves) {
+      const delta=event.to-phase.from.p[event.id];
+      faces[event.id]=delta===1?'R':delta===-1?'L':delta===level.w?'D':'U';
+    }
+    motionIndex++;
+  }
+  motion=[];
+  motionIndex=0;
+  return null;
+}
+
+function animateInput(previous,direction) {
+  advanceMotion(Infinity);
+  const start=nativeState(previous);
+  const traced=BC.step(level,start,direction,true);
+  const count=traced.frames.length;
+  if(!count)return;
+  lastMoveAt=performance.now();
+  let time=lastMoveAt;
+  const walkDuration=Math.min(420,Math.max(110,count*22))/count;
+  const deathFrameDuration=28;
+  motion=traced.frames.map((to,i)=>{
+    const moves=traced.events[i];
+    const from=i===0?start:traced.frames[i-1];
+    const duration=walkDuration+(moves.some(event=>to.p[event.id]<0)?8*deathFrameDuration:0);
+    const phase={from,to,moves,start:time,walkDuration,deathFrameDuration,duration};
+    time+=duration;
+    return phase;
+  });
+}
+
+function preview(id,room) {
+  let usedRows=room.rows.length;
+  while(usedRows>0&&!/[^#]/.test(room.rows[usedRows-1]))usedRows--;
+  const target=$(id);
+  const first=room.rows.findIndex(row=>/[^#]/.test(row));
+  const width=(usedRows-first+2)*tileSize;
+  const height=(room.rows[0].length+2)*tileSize;
+  const top=room.y-room.rows[0].length+1;
+  target.width=width;
+  target.height=height;
+  return {ctx:target.getContext('2d'),x:(room.x+first)*tileSize,y:top*tileSize,width,height};
+}
+function drawFocus(snapshot) {
+  const rabbit=snapshot.p.at(-2);
+  if(rabbit>=0)lastFocus=rabbit;
+  const x=lastFocus%board.width,y=Math.floor(lastFocus/board.width);
+  const left=Math.max(0,Math.min(x-Math.floor(focusWidth/2),board.width-focusWidth));
+  const top=Math.max(0,Math.min(y-Math.floor(focusHeight/2),board.height-focusHeight));
+  focusCtx.drawImage(canvas,(left+1)*tileSize,(top+1)*tileSize,focus.width,focus.height,0,0,focus.width,focus.height);
+  if(rabbit>=0) {
+    focusCtx.strokeStyle='#ffdf78';
+    focusCtx.lineWidth=3;
+    focusCtx.strokeRect((x-left)*tileSize+1.5,(y-top)*tileSize+1.5,tileSize-3,tileSize-3);
+  }
+}
+
+function showTape(name) {
+  const tape=game.data, track=$('tapeTrack');
+  const slots=m.ranks(n).map(rank=>{
+    const pos=state.p[rank];
+    const x=pos%board.width,y=Math.floor(pos/board.width);
+    const slot=(tape.y-y)/2-1;
+    return {slot,rank,settled:pos>=0&&x-tape.x===3&&Number.isInteger(slot)&&slot>=0&&slot<=n};
+  });
+  const settled=slots.every(item=>item.settled);
+  const compare=explanations[name]?(decisions[name].sentinel?[0]:[0,1]):[];
+  const key=settled?slots.map(item=>item.slot).join(',')+'/'+compare.join(','):'moving';
+  if(track.dataset.key===key)return;
+  track.dataset.key=key;
+  if(!settled) {
+    track.textContent='数据兔正在移位或经过传送带。';
+    return;
+  }
+  const cells=slots.sort((a,b)=>a.slot-b.slot).map(({slot,rank})=>{
+    const tile=document.createElement('span');
+    const sentinel=rank===n+1;
+    tile.textContent=sentinel?'哨':n-rank;
+    if(sentinel)tile.classList.add('sentinel');
+    if(compare.includes(slot))tile.classList.add('read-slot');
+    tile.title='槽 '+slot+' · '+(sentinel?'哨兵':'值 '+(n-rank));
+    return tile;
+  });
+  track.replaceChildren(...cells);
+}
+
+function drawScene(now) {
+  if(!drawOriginal)return;
+  const phase=advanceMotion(now);
+  const frame=phase?.from??nativeState(state);
+  drawOriginal(level,frame,now,phase,faces,lastMoveAt);
+  if($('localView').open) {
+    drawFocus(frame);
+    for(const {ctx,x,y,width,height} of previews) {
+      ctx.drawImage(canvas,x,y,width,height,0,0,width,height);
+    }
+  }
+  lastDraw=now;
+}
+function tick(now) {
+  if(!document.hidden&&now-lastDraw>=(motion.length?27:100))drawScene(now);
+  requestAnimationFrame(tick);
+}
+
+function render() {
+  lastDraw=-Infinity;
+  const outcome=currentOutcome(),ended=outcome!=='playing';
+  const proof=bundle.audit.find(item=>item.n===n);
+  const total=proof?.checkpoints??Array.from({length:n},(_,i)=>i+1).reduce((a,b)=>a*b,1);
+  const report=$('status');
+  report.dataset.state=outcome;
+  report.textContent=steps.toLocaleString()+' 步 · 排列 '+checkpoints+' / '+total+
+    (outcome==='won'?' · 已通关':outcome==='lost'?' · 出口已无法覆盖':'');
+  $('permutation').textContent=(checkpoints?'最近排列 · ':'初始排列 · ')+lastPermutation;
+  const id=controlState();
+  const name=id===undefined?'':controller.names[id];
+  const phase=stages[name.split(':')[0]];
+  $('position').textContent=notice;
+  $('position').hidden=!notice;
+  $('operation').textContent=phase||'控制区';
+  const explanation=name==='scanCmp'&&m.fullPrefixAlways(n)
+    ?['比较两个值的顺序。','已回到初始的降序排列，去出口。','还有另一种顺序，再走一次交换回路。']
+    :explanations[name];
+  const horizontal=board.tile(state,comparisonButton)==='R';
+  $('operationDetail').textContent=explanation
+    ?explanation[0]+' '+explanation[horizontal?1:2]
+    :'可前进到下一次判断，观察哪一只守卫决定分支。';
+  for(const id of ['nearGuardView','sentinelGuardView'])$(id).classList.remove('inspected');
+  if(explanation)$(decisions[name].sentinel?'sentinelGuardView':'nearGuardView').classList.add('inspected');
+  showTape(name);
+  const p=state.p.at(-1);
+  $('checkerState').textContent='方向检查 · '+(p<0?'已死亡':
+    p===checkerUp?'允许 '+arrows[boardDirection.U]+'，禁止 '+arrows[boardDirection.D]
+      :'允许 '+arrows[boardDirection.D]+'，禁止 '+arrows[boardDirection.U]);
+  const hint=ended?'':recommended();
+  $('hint').textContent=hint?'建议 '+arrows[hint]:'';
+  for(const button of document.querySelectorAll('[data-dir]'))button.disabled=ended;
+  for(const name of ['auto','step','nextPermutation','nextDecision'])$(name).disabled=ended||!hint;
+  $('pause').disabled=timer===undefined;
+}
+function halt() {
+  if(timer!==undefined)clearInterval(timer);
+  timer=undefined;
+}
+function move(direction,draw=true) {
+  if(!direction||currentOutcome()!=='playing')return false;
+  const before=controlState(),previous=state,result=board.step(previous,direction);
+  if(result.loop) {
+    notice='传送带循环，本轮输入已回滚。';
+    halt();
+    if(draw)render();
+    return false;
+  }
+  if(draw)animateInput(previous,direction);
+  state=result.s;
+  steps++;
+  notice='';
+  if(before===controller.checkpoint&&currentOutcome()==='playing'&&controlState()===controller.checkpointNext) {
+    checkpoints++;
+    lastPermutation=decode();
+  }
+  if(currentOutcome()!=='playing')halt();
+  if(draw)render();
+  return true;
+}
+function reset() {
+  halt();
+  n=+$('n').value;
+  controller=m.fullPrefixAlways(n)?bundle.pair:bundle.general;
+  const layout={map:controller.map.map(row=>row.replace(/(\d+)(\D)/g,(_,count,tile)=>tile.repeat(+count)))};
+  game=arrangeBoard(n,m,layout);
+  board=physical(game.raw);
+  level=BC.parse(game.raw);
+  state=board.start;
+  labels=new Map(controller.positions.map(([x,y],i)=>[position(game.main,x,y),i]));
+  comparisonButton=position(game.data,2,2);
+  checkerUp=position(game.checker,...m.checkerStates.up);
+  mutable=[...board.grid.matchAll(/[-|Rr]/g)].map(item=>item.index);
+  gridState=null;
+  motion=[];motionIndex=0;faces=state.p.map(()=>null);lastMoveAt=performance.now();
+  lastFocus=state.p.at(-2);
+  steps=0;checkpoints=0;notice='';
+  lastPermutation=decode();
+  canvas.width=(board.width+2)*tileSize;
+  canvas.height=(board.height+2)*tileSize;
+  const [tape,near,sentinel]=game.data.sections;
+  previews=[
+    preview('data',tape),preview('nearGuard',near),preview('sentinelGuard',sentinel),
+    preview('checker',{...game.checker,rows:m.checkerMap}),
+  ];
+  const proof=bundle.audit.find(item=>item.n===n);
+  $('area').textContent=board.width+' × '+board.height;
+  $('controlStops').textContent=controller.names.length-1;
+  $('bound').textContent=proof?proof.shortest.toLocaleString()+' 步':'—';
+  $('cellCount').textContent=(board.width*board.height).toLocaleString()+' 格';
+  render();
+}
+function startFastForward() {
+  advanceMotion(Infinity);
+  faces.fill(null);
+}
+$('n').onchange=reset;
+$('reset').onclick=reset;
+$('pause').onclick=()=>{halt();render();};
+$('step').onclick=()=>{halt();move(recommended());};
+$('nextPermutation').onclick=()=>{
+  halt();
+  startFastForward();
+  const before=checkpoints;
+  while(checkpoints===before&&move(recommended(),false)){}
+  render();
+};
+$('nextDecision').onclick=()=>{
+  halt();
+  startFastForward();
+  do {
+    if(!move(recommended(),false))break;
+  } while((controller.inputs[controlState()]??'').length===1);
+  render();
+};
+$('auto').onclick=()=>{
+  halt();
+  startFastForward();
+  timer=setInterval(()=>{
+    const batch=Math.max(1,Math.round(+$('speed').value/25));
+    for(let i=0;i<batch;i++)if(!move(recommended(),false)){halt();break;}
+    render();
+  },40);
+  render();
+};
+$('zoom').onclick=()=>{
+  const zoomed=$('boardViewport').classList.toggle('zoom');
+  $('zoom').ariaPressed=String(zoomed);
+  $('zoom').textContent=zoomed?'适应页面':'放大地图';
+};
+for(const button of document.querySelectorAll('[data-dir]'))button.onclick=()=>{halt();move(button.dataset.dir);};
+document.addEventListener('keydown',event=>{
+  const direction=keyboard[event.key];
+  if(!direction||event.target instanceof HTMLSelectElement||$('boardViewport').classList.contains('zoom')&&
+      $('boardViewport').contains(event.target))return;
+  event.preventDefault();
+  halt();
+  move(direction);
+});
+$('export').onclick=()=>{
+  const link=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([JSON.stringify(game.raw)],{type:'application/json'}));
+  link.href=url;
+  link.download='factorial-'+n+'.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+reset();
+Promise.all(Object.entries(originalAssets).map(([name,src])=>new Promise((resolve,reject)=>{
+  const image=new Image();
+  image.onload=()=>resolve([name,image]);
+  image.onerror=()=>reject(new Error('素材载入失败：'+name));
+  image.src=src;
+}))).then(entries=>{
+  drawOriginal=originalRenderer(canvas,Object.fromEntries(entries));
+  drawScene(performance.now());
+  $('launch').hidden=true;
+  $('demo').hidden=false;
+  requestAnimationFrame(tick);
+}).catch(error=>launchFailure(error.message));
+
+</script>
+</body>
+</html>

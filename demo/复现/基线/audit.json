@@ -1,0 +1,68 @@
+[
+  {
+    "n": 2,
+    "width": 26,
+    "height": 26,
+    "shortest": 36,
+    "checkpoints": 2,
+    "comparisons": 2,
+    "longestWrong": 2,
+    "fatal": 112,
+    "rollbacks": 0
+  },
+  {
+    "n": 3,
+    "width": 26,
+    "height": 88,
+    "shortest": 578,
+    "checkpoints": 6,
+    "comparisons": 42,
+    "longestWrong": 2,
+    "fatal": 1818,
+    "rollbacks": 0
+  },
+  {
+    "n": 4,
+    "width": 26,
+    "height": 88,
+    "shortest": 2634,
+    "checkpoints": 24,
+    "comparisons": 188,
+    "longestWrong": 2,
+    "fatal": 8278,
+    "rollbacks": 0
+  },
+  {
+    "n": 5,
+    "width": 26,
+    "height": 88,
+    "shortest": 13686,
+    "checkpoints": 120,
+    "comparisons": 970,
+    "longestWrong": 2,
+    "fatal": 42998,
+    "rollbacks": 0
+  },
+  {
+    "n": 6,
+    "width": 26,
+    "height": 88,
+    "shortest": 82874,
+    "checkpoints": 720,
+    "comparisons": 5862,
+    "longestWrong": 2,
+    "fatal": 260346,
+    "rollbacks": 0
+  },
+  {
+    "n": 7,
+    "width": 26,
+    "height": 90,
+    "shortest": 581166,
+    "checkpoints": 5040,
+    "comparisons": 41090,
+    "longestWrong": 2,
+    "fatal": 1825678,
+    "rollbacks": 0
+  }
+]
